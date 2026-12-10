@@ -59,7 +59,7 @@ def exercise(archive_path):
             else:
                 raise RuntimeError("Portable gateway did not become healthy")
             page = read("/").decode("utf-8")
-            ensure("GGGateway" in page and "v0.1.0-preview.3" in page, "Wrong management page or missing source link")
+            ensure("GGGateway" in page and "本地管理" in page, "Wrong management page or missing source link")
             status = json.loads(read("/__ggw/status"))
             ensure(status["phase"] == "RUNNING" and status["baseUrl"] == BASE + "/v1", "Incorrect service address or phase")
             ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")

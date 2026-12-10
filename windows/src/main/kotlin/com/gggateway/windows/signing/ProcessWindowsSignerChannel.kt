@@ -27,6 +27,11 @@ import kotlin.coroutines.resumeWithException
 internal class ProcessWindowsSignerChannel(
     command: List<String>,
     directory: Path? = null,
+    /**
+     * 直连模式下清掉签名器的代理环境变量探测来源（AISTUDIO_PROXY / HTTPS_PROXY / HTTP_PROXY / ALL_PROXY）。
+     * 签名器在 `-proxy` 为空时会依次读这些变量、再探测常见本地端口；用户明确选直连时不该被它们改写。
+     */
+    private val clearProxyEnv: Boolean = false,
     private val maxFrameBytes: Int = 4 * 1024 * 1024,
     private val maxPending: Int = 32,
 ) : WindowsSignerChannel, AutoCloseable {
@@ -52,11 +57,17 @@ internal class ProcessWindowsSignerChannel(
     val processId: Long get() = process.pid()
 
     init {
-        require(command.isNotEmpty() && command.all { it.isNotEmpty() })
+        require(command.isNotEmpty() && command.first().isNotBlank())
         require(maxFrameBytes in 128..16 * 1024 * 1024 && maxPending in 1..1024)
         process = try {
             ProcessBuilder(command.toList()).apply {
                 directory?.let { directory(it.toFile()) }
+                if (clearProxyEnv) {
+                    // 签名器在 -proxy 为空时会自己探测代理；直连模式必须把这些来源清掉。
+                    listOf("AISTUDIO_PROXY", "HTTPS_PROXY", "https_proxy",
+                        "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy")
+                        .forEach { environment().remove(it) }
+                }
                 redirectInput(ProcessBuilder.Redirect.PIPE)
                 redirectOutput(ProcessBuilder.Redirect.PIPE)
                 redirectError(ProcessBuilder.Redirect.PIPE)

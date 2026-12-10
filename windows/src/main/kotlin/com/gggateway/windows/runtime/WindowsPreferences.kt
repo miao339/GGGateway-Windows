@@ -28,19 +28,34 @@ internal fun windowsGatewayHome(): Path = Path.of(System.getProperty("gggateway.
 internal data class WindowsRuntimeConfig(
     val host: String = "127.0.0.1",
     val port: Int = WINDOWS_GATEWAY_PORT,
+    /**
+     * 留空 = 自动：有系统代理就用，没有就直连（TUN 用户走这条）。
+     * 填了地址 = 手动：只用这个代理。
+     */
     val proxyUrl: String = "",
+    /** `auto` / `direct` / `manual`；缺省时按 proxyUrl 是否为空推断，兼容旧配置。 */
+    val proxyMode: String = "auto",
     val signerExecutable: String = windowsGatewayHome().resolve("bin/waa-signer.exe").toString(),
 ) {
+    fun resolvedProxyMode(): ProxyMode = when (proxyMode.lowercase(Locale.ROOT)) {
+        "direct" -> ProxyMode.DIRECT
+        "manual" -> ProxyMode.MANUAL
+        "auto" -> if (proxyUrl.isBlank()) ProxyMode.AUTO else ProxyMode.MANUAL
+        else -> if (proxyUrl.isBlank()) ProxyMode.AUTO else ProxyMode.MANUAL
+    }
+
     fun validate() {
         preferenceCheck(host.lowercase(Locale.ROOT) in setOf("127.0.0.1", "::1", "localhost"))
         preferenceCheck(port in GatewayConfig.PORT_RANGE)
-        // An empty proxyUrl means "no proxy": users ask Google directly or via their own tunnel.
+        preferenceCheck(proxyMode.lowercase(Locale.ROOT) in setOf("auto", "direct", "manual"))
+        // An empty proxyUrl is valid in auto and direct mode; manual mode requires a usable address.
         if (proxyUrl.isNotEmpty()) {
             val proxy = try { URI(proxyUrl) } catch (_: Exception) { null }
             preferenceCheck(proxy != null && proxy.scheme.equals("http", true) &&
                 !proxy.host.isNullOrBlank() && proxy.port in 1..65_535 && proxy.rawUserInfo == null &&
                 proxy.rawPath in listOf("", "/") && proxy.rawQuery == null && proxy.rawFragment == null)
         }
+        if (proxyMode.lowercase(Locale.ROOT) == "manual") preferenceCheck(proxyUrl.isNotEmpty())
         preferenceCheck(signerExecutable.isNotBlank() && signerExecutable.none(Char::isISOControl))
         val absolute = try { Path.of(signerExecutable).isAbsolute } catch (_: Exception) { false }
         val windowsAbsolute = signerExecutable.length > 3 && signerExecutable[0].isLetter() &&

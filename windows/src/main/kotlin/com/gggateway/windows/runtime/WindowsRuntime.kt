@@ -185,11 +185,9 @@ internal class WindowsRuntime(
             logs = RuntimeLogStore(root.resolve("logs").toFile(), { state.snapshot.config }, scope)
             records = InvocationStore(root.resolve("invocations").toFile()) { state.snapshot.config }
             captures = RawTrafficStore(root.resolve("captures").toFile()) { state.snapshot.config }
-            // An empty proxyUrl means "connect directly"; only build an explicit proxy when one is configured.
-            val proxyUri = loaded.config.proxyUrl.takeIf { it.isNotBlank() }?.let { URI(it) }
-            val explicitProxy = proxyUri?.let {
-                Proxy(Proxy.Type.HTTP, InetSocketAddress(it.host, it.port))
-            }
+            // 出站代理：auto 用系统代理（TUN 用户回退直连）、direct 直连、manual 用配置地址。
+            val outbound = resolveOutboundProxy(loaded.config.resolvedProxyMode(), loaded.config.proxyUrl)
+            val explicitProxy = outbound.proxy
             val networkHttp = OkHttpClient.Builder()
                 .apply { if (explicitProxy != null) proxy(explicitProxy) }
                 .cookieJar(CookieJar.NO_COOKIES)
@@ -203,12 +201,32 @@ internal class WindowsRuntime(
                     (hooks as? WindowsUpstreamDiagnosticHook)?.recordAccountPage(status, original, note)
                 })
             cookieRotator = WindowsCookieRotator(networkHttp, maintenanceClock)
+            /*
+             * 签名器（waa-signer）自己会探测代理：空值时依次读 AISTUDIO_PROXY/HTTPS_PROXY/HTTP_PROXY/ALL_PROXY，
+             * 再探测 7890/7897/10808/10809/2080 这些常见本地端口。所以：
+             *   auto   -> 传空串，交给签名器自己探测（TUN 用户探测不到就直连，正确）
+             *   manual -> 传配置地址，强制它走这个代理
+             *   direct -> 传一个不可能的地址会让它失败，因此改为显式清空相关环境变量并保持空串
+             */
+            val signerProxyArg = when (loaded.config.resolvedProxyMode()) {
+                ProxyMode.MANUAL -> loaded.config.proxyUrl
+                ProxyMode.AUTO -> explicitProxy?.let {
+                    val address = it.address() as? InetSocketAddress
+                    if (address == null) "" else "http://${address.hostString}:${address.port}"
+                } ?: ""
+                ProxyMode.DIRECT -> ""
+            }
             val channels = WindowsAccountSignerChannels(root.resolve("signer-state")) { signerState ->
-                ProcessWindowsSignerChannel(listOf(
-                    loaded.config.signerExecutable,
-                    "-proxy", loaded.config.proxyUrl,
-                    "-state-dir", signerState.toString(),
-                ), directory = root)
+                ProcessWindowsSignerChannel(
+                    listOf(
+                        loaded.config.signerExecutable,
+                        "-proxy", signerProxyArg,
+                        "-state-dir", signerState.toString(),
+                    ),
+                    directory = root,
+                    // direct 模式要让签名器也直连：清掉它的环境变量探测来源。
+                    clearProxyEnv = loaded.config.resolvedProxyMode() == ProxyMode.DIRECT,
+                )
             }.also { ownedChannels = it }
             withContext(Dispatchers.IO) { channels.sweep(loaded.gateway.accounts.mapTo(mutableSetOf()) { it.id }) }
             sessions = WindowsPersistentSessionProvider(materialStore, sessionTransactions, ::persistMaterialSnapshot)
