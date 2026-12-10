@@ -38,6 +38,14 @@ def exercise(archive_path):
             package.extractall(destination)
         app = destination / "GGGateway-2333"
         ensure(not (app / "data").exists(), "Bundle contains existing data")
+        # 用户解压即可用：签名组件必须在包里，且能正常回答 --check。
+        signer = app / "bin" / "waa-signer.exe"
+        ensure(signer.is_file(), "Bundle is missing bin/waa-signer.exe")
+        probe = subprocess.run(
+            [str(signer), "-check"], capture_output=True, text=True, timeout=120,
+        )
+        ensure(probe.returncode == 0, "Bundled signing component failed its own --check")
+        ensure('"ok":true' in probe.stdout.replace(" ", ""), "Bundled signing component is not usable")
         launcher_log = work / "launcher.log"
         env = {**os.environ, "TEMP": str(work), "TMP": str(work), "GGW_SMOKE_START": str(app / "Start.bat")}
         with launcher_log.open("wb") as output:

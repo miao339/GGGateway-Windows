@@ -6,6 +6,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 JRE_SHA256 = "e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1"
+# 预置签名器，让用户解压即用；MIT 允许再分发，署名与来源见 licenses/WAA-SIGNER.md。
+SIGNER_SHA256 = "fd8e11274445ed2bf8572f3c3764d35bf9ccd97898dfe9ef758960dd61c82fae"
 ARCHIVE_NAME = "GGGateway-2333-windows-x64.zip"
 APP_JAR = "gggateway-windows-candidate.jar"
 LICENSE_FILES = (
@@ -13,6 +15,7 @@ LICENSE_FILES = (
     "kotlinx-coroutines-NOTICE.txt", "kotlinx-io-NOTICE.txt",
     "kotlinx-serialization-NOTICE.txt", "MPL-2.0.txt", "okhttp-publicsuffix-NOTICE.txt",
     "SillyTavern-AGPL-3.0.txt", "SLF4J-MIT.txt", "THIRD-PARTY.md",
+    "AIStudio2API-MIT.txt", "WAA-SIGNER.md",
 )
 
 def sha256(path):
@@ -62,11 +65,35 @@ def add_libraries(archive):
             raise ValueError("Dependency hash mismatch: " + name)
         add_bytes(archive, "lib/" + name, path.read_bytes())
 
+def add_signer(archive, signer):
+    """预置 waa-signer.exe 到 bin/，让用户解压即用。
+
+    这是可选的第三方组件（MIT），预置它只是省掉用户手动下载的一步；
+    删掉它程序仍能启动并回放记录。哈希固定，避免打包到错误或被篡改的文件。
+    """
+    if sha256(signer) != SIGNER_SHA256:
+        raise ValueError("The signing component does not match the pinned waa-signer binary")
+    data = signer.read_bytes()
+    info = ZipInfo("GGGateway-2333/bin/waa-signer.exe")
+    info.create_system = 0
+    # 0o644：普通文件，可执行位对 Windows 无意义，但要保持确定性。
+    info.external_attr = 0o100644 << 16
+    archive.writestr(info, data, compress_type=ZIP_DEFLATED, compresslevel=6)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jre-zip", required=True, type=Path)
+    parser.add_argument(
+        "--signer",
+        required=True,
+        type=Path,
+        help="Path to the waa-signer.exe to bundle (see licenses/WAA-SIGNER.md).",
+    )
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
+    if not args.signer.is_file():
+        raise ValueError(f"Signing component not found: {args.signer}")
     args.out.mkdir(parents=True, exist_ok=True)
     target = args.out / ARCHIVE_NAME
     partial = target.with_suffix(".zip.part")
@@ -80,6 +107,7 @@ def main():
             for name in LICENSE_FILES:
                 add_bytes(archive, "licenses/" + name, (ROOT / "licenses" / name).read_bytes())
             add_bytes(archive, "vendor/GGGateway/LICENSE", (ROOT / "vendor/GGGateway/LICENSE").read_bytes())
+            add_signer(archive, args.signer)
             add_libraries(archive)
             add_runtime(archive, args.jre_zip)
         partial.replace(target)

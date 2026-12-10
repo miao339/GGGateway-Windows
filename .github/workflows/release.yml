@@ -8,7 +8,7 @@ on:
       ref:
         description: Existing release tag to build
         required: true
-        default: v0.2.0
+        default: v0.3.0
 
 permissions:
   contents: read
@@ -102,10 +102,23 @@ jobs:
             throw 'Invalid corresponding source digest'
           }
 
+      - name: Fetch the signing component
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $signer = Join-Path $env:RUNNER_TEMP 'waa-signer.exe'
+          gh release download signer-v1 --repo ${{ github.repository }} --dir $env:RUNNER_TEMP --pattern waa-signer.exe --clobber
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $expected = 'fd8e11274445ed2bf8572f3c3764d35bf9ccd97898dfe9ef758960dd61c82fae'
+          if ((Get-FileHash $signer -Algorithm SHA256).Hash.ToLower() -ne $expected) {
+            throw 'The signing component does not match the pinned digest'
+          }
+          echo "SIGNER_EXE=$signer" >> $env:GITHUB_ENV
+
       - name: Assemble the portable ZIP and test the extracted copy
         run: |
           $out = Join-Path $env:RUNNER_TEMP release-files
-          python portable/package_windows.py --jre-zip (Join-Path $env:RUNNER_TEMP $env:RUNTIME_FILE) --out $out
+          python portable/package_windows.py --jre-zip (Join-Path $env:RUNNER_TEMP $env:RUNTIME_FILE) --signer $env:SIGNER_EXE --out $out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python portable/smoke_windows.py (Join-Path $out 'GGGateway-2333-windows-x64.zip')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
