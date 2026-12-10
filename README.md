@@ -13,7 +13,7 @@
 
 在 SillyTavern 的聊天补全设置选择自定义 OpenAI 兼容接口，将地址设为 `http://127.0.0.1:2333/v1`，填入管理页「连接酒馆」显示的本地 API Key。酒馆可以使用自己的端口。
 
-打开管理页的「生成记录」，选择一条兼容的完整记录，点击「回放」，然后在客户端提交匹配的模型请求。回放会使用该记录。记录详情可以单独复制或保存正文、原生思考、工具与原始响应。字段是否有内容取决于原始记录。没有选中可用记录时，新生成不可用。可选的酒馆集成及适用版本见 [集成说明](https://github.com/miao339/GGGateway-Windows/blob/v0.1.0-preview.2/integrations/sillytavern-replay/README.md)。
+打开管理页的「生成记录」，选择一条兼容的完整记录，点击「回放」，然后在客户端提交匹配的模型请求。回放会使用该记录。记录详情可以单独复制或保存正文、原生思考、工具与原始响应。字段是否有内容取决于原始记录。没有选中可用记录时，新生成不可用。可选的酒馆集成及适用版本见 [集成说明](https://github.com/miao339/GGGateway-Windows/blob/v0.1.0-preview.3/integrations/sillytavern-replay/README.md)。
 
 ## 数据和网络
 
@@ -31,7 +31,7 @@ $tests = Get-ChildItem windows/src/test/js/*.test.mjs
 node --test $tests.FullName
 ```
 
-便携包从这个标签的源码和经过 SHA-256 校验的官方 Eclipse Temurin JRE 构建。发版流程会在 Windows 上解压成品，验证独立启动、初始数据和本地 API，再上传 ZIP、校验文件和运行时对应源码。使用者无需安装构建工具。详见 [发布流程](https://github.com/miao339/GGGateway-Windows/blob/v0.1.0-preview.2/.github/workflows/release.yml) 和 [第三方许可](licenses/THIRD-PARTY.md)。
+便携包从这个标签的源码和经过 SHA-256 校验的官方 Eclipse Temurin JRE 构建。发版流程会在 Windows 上解压成品，验证独立启动、初始数据和本地 API，再上传 ZIP、校验文件和运行时对应源码。使用者无需安装构建工具。详见 [发布流程](https://github.com/miao339/GGGateway-Windows/blob/v0.1.0-preview.3/.github/workflows/release.yml) 和 [第三方许可](licenses/THIRD-PARTY.md)。
 
 ## 项目来源与许可
 

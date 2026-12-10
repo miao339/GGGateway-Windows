@@ -29,7 +29,7 @@ def exercise(archive_path):
         ensure(sock.connect_ex(("127.0.0.1", 2333)) != 0, "Port 2333 is already occupied")
     with tempfile.TemporaryDirectory(prefix="GGGateway clean ") as tmp:
         work = Path(tmp)
-        destination = work / "全新 副本"
+        destination = work / "全新 🐦 副本"
         with ZipFile(archive_path) as package:
             for item in package.namelist():
                 parts = item.split("/")
@@ -38,15 +38,18 @@ def exercise(archive_path):
             package.extractall(destination)
         app = destination / "GGGateway-2333"
         ensure(not (app / "data").exists(), "Bundle contains existing data")
-        process = subprocess.Popen(
-            'cmd.exe /d /c call "%GGW_SMOKE_START%" --no-browser',
-            cwd=work, env={**os.environ, "GGW_SMOKE_START": str(app / "Start.bat")},
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
+        launcher_log = work / "launcher.log"
+        env = {**os.environ, "TEMP": str(work), "TMP": str(work), "GGW_SMOKE_START": str(app / "Start.bat")}
+        with launcher_log.open("wb") as output:
+            process = subprocess.Popen(
+                'cmd.exe /d /c call "%GGW_SMOKE_START%" --no-browser',
+                cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT,
+            )
         try:
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
-                ensure(process.poll() is None, "Portable launcher exited before serving")
+                if process.poll() is not None:
+                    raise RuntimeError(f"Portable launcher exited with code {process.returncode} before serving")
                 try:
                     if json.loads(read("/health")).get("ok"):
                         break
@@ -56,7 +59,7 @@ def exercise(archive_path):
             else:
                 raise RuntimeError("Portable gateway did not become healthy")
             page = read("/").decode("utf-8")
-            ensure("GGGateway" in page and "v0.1.0-preview.2" in page, "Wrong management page or missing source link")
+            ensure("GGGateway" in page and "v0.1.0-preview.3" in page, "Wrong management page or missing source link")
             status = json.loads(read("/__ggw/status"))
             ensure(status["phase"] == "RUNNING" and status["baseUrl"] == BASE + "/v1", "Incorrect service address or phase")
             ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")
@@ -70,6 +73,9 @@ def exercise(archive_path):
                 ensure(error.code == 401, "Unexpected response for an unauthenticated API request")
             else:
                 raise RuntimeError("Unauthenticated model listing unexpectedly succeeded")
+        except Exception:
+            sys.stderr.buffer.write(launcher_log.read_bytes()[-4096:])
+            raise
         finally:
             if process.poll() is None:
                 subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=True)
