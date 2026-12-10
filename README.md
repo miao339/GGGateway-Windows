@@ -51,6 +51,14 @@ node --test $tests.FullName
 
 便携包从这个标签的源码和经过 SHA-256 校验的官方 Eclipse Temurin JRE 构建。发版流程会在 Windows 上解压成品，验证独立启动、初始数据和本地 API，再上传 ZIP、校验文件和运行时对应源码。使用者无需安装构建工具。详见 [发布流程](https://github.com/miao339/GGGateway-Windows/blob/v0.2.0/.github/workflows/release.yml) 和 [第三方许可](licenses/THIRD-PARTY.md)。
 
+## 遇到问题
+
+先看 [常见问题排查](docs/TROUBLESHOOTING.md)，里面覆盖了「窗口一闪就没」「网页打不开」「连不上 Google」「生成报错」等情况的判断和解决办法。
+
+如果还是没解决，请开一个 [issue](https://github.com/miao339/GGGateway-Windows/issues/new?template=bug_report.md)，模板会提示你需要提供哪些信息。
+
+> **不要在 issue 里贴 `data/` 目录、Cookie、`preferences.json` 或聊天内容。** 这些含账号凭据和私人记录。
+
 ## 项目来源与许可
 
 本项目是独立的 Windows 移植和修改版。原项目是 [GoldenglowMeow/GGGateway](https://github.com/GoldenglowMeow/GGGateway)。网关和本仓库的修改遵循 GNU Affero General Public License 第 3 版。完整条款见 [LICENSE](LICENSE)，来源、修改说明和对应源码地址见 [NOTICE.md](NOTICE.md)。
