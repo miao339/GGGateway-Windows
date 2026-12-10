@@ -1,4 +1,3 @@
-// Windows preview modifications by miao339, 2026-12-10. See NOTICE.md and LICENSE.
 package com.gggateway.gateway
 
 import kotlinx.serialization.Serializable
@@ -282,12 +281,14 @@ object BrowserUserAgent {
     }
 }
 
+data class SignedRequest(val proof: String, val session: SessionMaterial)
 
 interface AccountSigner {
     fun isEditing(accountId: String): Boolean = false
     fun supportsAccount(account: Account): Boolean = true
     suspend fun material(account: Account): SessionMaterial
     suspend fun material(account: Account, allowOffline: Boolean): SessionMaterial = material(account)
+    suspend fun sign(account: Account, digest: String, reload: Boolean, promptSample: String = ""): SignedRequest
     suspend fun acceptCookies(account: Account, url: String, headers: List<String>)
     suspend fun acceptCookies(account: Account, url: String, headers: List<String>, allowOffline: Boolean) =
         acceptCookies(account, url, headers)

@@ -12,6 +12,9 @@ kotlin {
     sourceSets {
         main {
             kotlin.srcDirs("vendor/GGGateway/Android/gateway/src/main/kotlin", "windows/src/main/kotlin")
+            // The versioned vendor stays pristine; these two classes are traceable Windows overlays.
+            kotlin.exclude("com/gggateway/gateway/PlaygroundClient.kt")
+            kotlin.exclude("com/gggateway/gateway/LocalGateway.kt")
         }
         test { kotlin.srcDirs("vendor/GGGateway/Android/gateway/src/test/kotlin", "windows/src/test/kotlin") }
     }
@@ -29,6 +32,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("io.ktor:ktor-server-cio:3.3.3")
+    implementation("io.netty:netty-codec-http2:4.1.141.Final")
     testImplementation(kotlin("test-junit"))
 }
 

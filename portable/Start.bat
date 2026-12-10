@@ -27,6 +27,15 @@ echo Could not start Java from this folder. Try extracting to a folder with a sh
 goto finish
 
 :serve
+if exist ".\bin\waa-signer.exe" goto run
+echo.
+echo  [Signing component missing]
+echo  GGGateway is starting in record-replay mode only.
+echo  To enable new Gemini generations, download waa-signer.exe and put it in:
+echo      %CD%\bin\
+echo  Source and checksum: see README.md -^> Signing component
+echo.
+:run
 echo Press Ctrl+C in this window to stop GGGateway.
 ".\runtime\bin\java.exe" "-Dgggateway.home=." -cp ".\lib\*" com.gggateway.windows.CandidateMainKt --serve %openBrowser%
 set "result=%errorlevel%"

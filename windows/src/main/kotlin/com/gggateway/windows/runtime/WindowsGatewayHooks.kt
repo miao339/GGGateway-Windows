@@ -332,7 +332,7 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             put("loginRequired", account.loginRequired)
             put("expired", expired?.let(::JsonPrimitive) ?: JsonNull)
         } }))
-        put("limitations", JsonArray(listOf("此预览版支持本地记录回放，无法发起新的 Google 模型生成。",
+        put("limitations", JsonArray(listOf("真实签名、原版预设和酒馆取回仍待实际验收。",
             "原始工具参数若由上游整份返回，将如实整份交付。").map(::JsonPrimitive)))
     }
 

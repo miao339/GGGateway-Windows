@@ -1,4 +1,3 @@
-// Windows preview modifications by miao339, 2026-12-10. See NOTICE.md and LICENSE.
 package com.gggateway.gateway
 
 import kotlinx.coroutines.runBlocking
@@ -81,9 +80,9 @@ class AccountCookieJarTest {
         val chatUrl = "https://aistudio.google.com/u/1/prompts/new_chat?temporary=true&model=gemini-3.8-flash"
         val rpcGenUrl = "${Playground.RPC}/GenerateContent"
         val rpcListUrl = "${Playground.RPC}/ListModels"
-        val metadataUrl = "https://metadata.clients6.google.com/"
+        val waaUrl = WaaProtocol.CREATE_URL
         val accountsUrl = "https://accounts.google.com/"
-        val urls = listOf(rpcGenUrl, originUrl, chatUrl, rpcListUrl, metadataUrl, accountsUrl)
+        val urls = listOf(rpcGenUrl, originUrl, chatUrl, rpcListUrl, waaUrl, accountsUrl)
 
         // Simulated RFC 6265 browser cookie store ordered by creation time.
         val browserStore = listOf(
@@ -185,11 +184,11 @@ class AccountCookieJarTest {
     @Test fun identicalHostOnlyCookiesAcrossAllProbedHostsNeverPromoteToWildcardGoogleDomain() {
         val originUrl = "https://aistudio.google.com/"
         val rpcUrl = "${Playground.RPC}/GenerateContent"
-        val metadataUrl = "https://metadata.clients6.google.com/"
+        val waaUrl = WaaProtocol.CREATE_URL
         val accountsUrl = "https://accounts.google.com/"
-        val otherHostUrl = "https://www.google.com/"
+        val interpreterUrl = "https://www.google.com/js/bg/abc123.js"
         val unprobedUrl = "https://unprobed.google.com/"
-        val urls = listOf(originUrl, rpcUrl, metadataUrl, accountsUrl)
+        val urls = listOf(originUrl, rpcUrl, waaUrl, accountsUrl)
 
         val browserStore = listOf(
             // Genuine .google.com cookie -> SHOULD match unprobed Google subdomains like www.google.com.
@@ -199,11 +198,11 @@ class AccountCookieJarTest {
             CookieSeed("__Secure-1PSIDRTS", "same_host_only", "google.com", "/"),
             CookieSeed("__Secure-1PSIDRTS", "same_host_only", "aistudio.google.com", "/"),
             CookieSeed("__Secure-1PSIDRTS", "same_host_only", "alkalimakersuite-pa.clients6.google.com", "/"),
-            CookieSeed("__Secure-1PSIDRTS", "same_host_only", "metadata.clients6.google.com", "/"),
+            CookieSeed("__Secure-1PSIDRTS", "same_host_only", "waa-pa.clients6.google.com", "/"),
             CookieSeed("__Secure-1PSIDRTS", "same_host_only", "accounts.google.com", "/"),
             CookieSeed("SID", "host_only_everywhere", "aistudio.google.com", "/"),
             CookieSeed("SID", "host_only_everywhere", "alkalimakersuite-pa.clients6.google.com", "/"),
-            CookieSeed("SID", "host_only_everywhere", "metadata.clients6.google.com", "/"),
+            CookieSeed("SID", "host_only_everywhere", "waa-pa.clients6.google.com", "/"),
             CookieSeed("SID", "host_only_everywhere", "accounts.google.com", "/"),
             // .clients6.google.com domain cookie -> shared across clients6 hosts, never leaked elsewhere.
             CookieSeed("C6_AUTH", "c6_val", ".clients6.google.com", "/"),
@@ -218,10 +217,10 @@ class AccountCookieJarTest {
             assertTrue(AccountCookieJar.matchesBrowserAuthentication(exported, url, browserCookieHeader(url)))
         }
         // Unprobed subdomains receive ONLY genuine .google.com cookies, never host-only or .clients6 cookies.
-        assertEquals("SAPISID=real_wildcard", AccountCookieJar.header(exported, otherHostUrl))
+        assertEquals("SAPISID=real_wildcard", AccountCookieJar.header(exported, interpreterUrl))
         assertEquals("SAPISID=real_wildcard", AccountCookieJar.header(exported, unprobedUrl))
         assertFalse(AccountCookieJar.header(exported, originUrl).contains("C6_AUTH="))
-        assertTrue(AccountCookieJar.header(exported, metadataUrl).contains("C6_AUTH=c6_val"))
+        assertTrue(AccountCookieJar.header(exported, waaUrl).contains("C6_AUTH=c6_val"))
     }
 
     @Test fun deepPathSameNameCookiesAndInterleavedDuplicatesPreserveExactAuthOrder() {

@@ -29,16 +29,23 @@ internal data class WindowsRuntimeConfig(
     val host: String = "127.0.0.1",
     val port: Int = WINDOWS_GATEWAY_PORT,
     val proxyUrl: String = "",
+    val signerExecutable: String = windowsGatewayHome().resolve("bin/waa-signer.exe").toString(),
 ) {
     fun validate() {
         preferenceCheck(host.lowercase(Locale.ROOT) in setOf("127.0.0.1", "::1", "localhost"))
         preferenceCheck(port in GatewayConfig.PORT_RANGE)
+        // An empty proxyUrl means "no proxy": users ask Google directly or via their own tunnel.
         if (proxyUrl.isNotEmpty()) {
-            val proxy = runCatching { URI(proxyUrl) }.getOrNull()
+            val proxy = try { URI(proxyUrl) } catch (_: Exception) { null }
             preferenceCheck(proxy != null && proxy.scheme.equals("http", true) &&
                 !proxy.host.isNullOrBlank() && proxy.port in 1..65_535 && proxy.rawUserInfo == null &&
                 proxy.rawPath in listOf("", "/") && proxy.rawQuery == null && proxy.rawFragment == null)
         }
+        preferenceCheck(signerExecutable.isNotBlank() && signerExecutable.none(Char::isISOControl))
+        val absolute = try { Path.of(signerExecutable).isAbsolute } catch (_: Exception) { false }
+        val windowsAbsolute = signerExecutable.length > 3 && signerExecutable[0].isLetter() &&
+            signerExecutable[1] == ':' && signerExecutable[2] in "/\\"
+        preferenceCheck(absolute || windowsAbsolute)
     }
     override fun toString(): String = "WindowsRuntimeConfig(redacted)"
 }
@@ -67,9 +74,10 @@ internal data class WindowsPreferences(
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val visibleModels: Set<String>? = null,
     val regionGoogleError: GoogleNativeErrorDetails? = null,
+    // Existing files without this setting allowed 8008. Fresh stores explicitly start unpaired.
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val replayTavernPort: Int? = null,
+    val replayTavernPort: Int? = 8_008,
 ) {
     override fun toString(): String = "WindowsPreferences(redacted)"
 }

@@ -1,4 +1,3 @@
-// Windows preview modifications by miao339, 2026-12-10. See NOTICE.md and LICENSE.
 package com.gggateway.gateway
 
 import kotlinx.coroutines.NonCancellable
@@ -158,8 +157,12 @@ data class GatewayConfig(
 
     fun normalized(): GatewayConfig {
         val key = LocalApiKey.normalize(apiKey).takeIf(LocalApiKey::valid) ?: LocalApiKey.generate()
+        val rawTunnel = cloudflareTunnelToken.trim()
+        val cleanedTunnel = if (rawTunnel.isEmpty()) "" else (CloudflareTunnelToken.extractRawToken(rawTunnel) ?: rawTunnel)
+        val validTunnel = cleanedTunnel.isNotEmpty() && runCatching { CloudflareTunnelToken.parse(cleanedTunnel) }.isSuccess
         return copy(port = port.takeIf { it in PORT_RANGE } ?: DEFAULT_PORT, apiKey = key,
-            cloudflareTunnelEnabled = false, cloudflareTunnelToken = "",
+            cloudflareTunnelEnabled = cloudflareTunnelEnabled && validTunnel && LocalApiKey.valid(key),
+            cloudflareTunnelToken = cleanedTunnel,
             cloudflareTunnelConnections = cloudflareTunnelConnections.coerceIn(1, 4),
             retryCount = retryCount.coerceIn(1, 5), retryIntervalMs = retryIntervalMs.coerceIn(0, 60_000),
             activeWebViews = activeWebViews.coerceIn(1, 4), invocationDays = invocationDays.coerceIn(1, 365),

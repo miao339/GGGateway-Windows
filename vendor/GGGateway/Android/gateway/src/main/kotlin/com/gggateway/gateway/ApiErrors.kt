@@ -1,4 +1,3 @@
-// Windows preview modifications by miao339, 2026-12-10. See NOTICE.md and LICENSE.
 package com.gggateway.gateway
 
 import kotlinx.serialization.json.JsonElement

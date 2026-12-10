@@ -9,7 +9,7 @@ import com.gggateway.gateway.Playground
 import com.gggateway.gateway.SessionMaterial
 import com.gggateway.gateway.WaaCookieBridge
 import com.gggateway.gateway.WaaFailure
-import com.gggateway.gateway.AccountPageReader
+import com.gggateway.gateway.WaaNetworkClient
 import com.gggateway.gateway.WaaPageMetadata
 import com.gggateway.gateway.GoogleNativeErrorDetails
 import com.gggateway.gateway.googleNativeErrorDetails
@@ -64,7 +64,7 @@ internal class WindowsAccountPageClient(private val http: OkHttpClient, private 
             response
         }.build()
         try {
-            return AccountPageReader(client, pageOrigin).fetchPageMetadata(authUser, userAgent, bridge)
+            return WaaNetworkClient(client, pageOrigin).fetchPageMetadata(authUser, userAgent, bridge)
         } catch (failure: WaaFailure) {
             val target = redirect
             val classified = when {

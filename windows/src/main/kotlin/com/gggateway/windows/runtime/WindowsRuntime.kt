@@ -17,11 +17,14 @@ import com.gggateway.gateway.RuntimeLogStore
 import com.gggateway.gateway.WindowsDirectoryRefreshResult
 import com.gggateway.gateway.WaaCookieBridge
 import com.gggateway.gateway.WaaPageMetadata
+import com.gggateway.windows.signing.WindowsAccountSignerChannels
+import com.gggateway.windows.signing.ProcessWindowsSignerChannel
+import com.gggateway.windows.signing.RequestAwareWindowsSigner
 import com.gggateway.windows.signing.WindowsSessionMaterialStore
 import com.gggateway.windows.signing.WindowsSessionMaterialProvider
 import com.gggateway.windows.signing.WindowsSessionMaterialSnapshot
-import com.gggateway.windows.signing.WindowsAccountSessions
 import com.gggateway.windows.signing.WindowsPersistentSessionProvider
+import com.gggateway.windows.signing.WindowsSignerBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +91,7 @@ internal data class WindowsAccountMaintenanceStatus(
 private const val COOKIE_ROTATION_INTERVAL = 7 * 60_000L
 private const val ACCOUNT_MAINTENANCE_INTERVAL = 60_000L
 
+internal data class WindowsRuntimeBinding(val port: Int, val signer: Path)
 
 /** Construction only resolves paths. start owns candidate storage, listeners and lazy child lifetime. */
 internal class WindowsRuntime(
@@ -114,6 +118,7 @@ internal class WindowsRuntime(
     private var ownedScope: CoroutineScope? = null
     private var ownedMaintenance: Job? = null
     private var ownedNetworkHttp: OkHttpClient? = null
+    private var ownedChannels: WindowsAccountSignerChannels? = null
     private var ownedClient: PlaygroundClient? = null
     private var ownedGateway: LocalGateway? = null
     private var ownedHooks: WindowsGatewayHooks? = null
@@ -136,7 +141,7 @@ internal class WindowsRuntime(
         private set
     lateinit var materialStore: WindowsSessionMaterialStore
         private set
-    lateinit var signer: WindowsAccountSessions
+    lateinit var signer: RequestAwareWindowsSigner
         private set
     internal lateinit var sessions: WindowsSessionMaterialProvider
         private set
@@ -147,6 +152,7 @@ internal class WindowsRuntime(
 
     suspend fun start(
         hooks: WindowsGatewayHooks? = null,
+        binding: WindowsRuntimeBinding? = null,
         automaticAccountMaintenance: Boolean = false,
     ): Unit = lifecycle.withLock {
         if (closed) throw WindowsRuntimeException("Candidate runtime is closed")
@@ -157,7 +163,11 @@ internal class WindowsRuntime(
                 preferencesStore.load()
             }
             ownedHooks = hooks
-            val config = saved.config
+            val config = if (binding == null) saved.config else withContext(Dispatchers.IO) {
+                val signer = binding.signer.toAbsolutePath().normalize()
+                if (!Files.isRegularFile(signer)) throw WindowsRuntimeException("GGGateway 签名器未安装。")
+                saved.config.copy(port = binding.port, signerExecutable = signer.toString())
+            }
             // Full generation output has one bounded owner: WindowsResultStore.
             val loaded = saved.copy(config = config,
                 gateway = saved.gateway.copy(config = saved.gateway.config.copy(port = config.port, saveCaptures = false)),
@@ -175,10 +185,8 @@ internal class WindowsRuntime(
             logs = RuntimeLogStore(root.resolve("logs").toFile(), { state.snapshot.config }, scope)
             records = InvocationStore(root.resolve("invocations").toFile()) { state.snapshot.config }
             captures = RawTrafficStore(root.resolve("captures").toFile()) { state.snapshot.config }
-            val explicitProxy = loaded.config.proxyUrl.takeIf(String::isNotBlank)?.let { value ->
-                val uri = URI(value)
-                Proxy(Proxy.Type.HTTP, InetSocketAddress(uri.host, uri.port))
-            }
+            val proxyUri = URI(loaded.config.proxyUrl)
+            val explicitProxy = Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyUri.host, proxyUri.port))
             val networkHttp = OkHttpClient.Builder()
                 .proxy(explicitProxy).cookieJar(CookieJar.NO_COOKIES)
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
@@ -191,8 +199,16 @@ internal class WindowsRuntime(
                     (hooks as? WindowsUpstreamDiagnosticHook)?.recordAccountPage(status, original, note)
                 })
             cookieRotator = WindowsCookieRotator(networkHttp, maintenanceClock)
+            val channels = WindowsAccountSignerChannels(root.resolve("signer-state")) { signerState ->
+                ProcessWindowsSignerChannel(listOf(
+                    loaded.config.signerExecutable,
+                    "-proxy", loaded.config.proxyUrl,
+                    "-state-dir", signerState.toString(),
+                ), directory = root)
+            }.also { ownedChannels = it }
+            withContext(Dispatchers.IO) { channels.sweep(loaded.gateway.accounts.mapTo(mutableSetOf()) { it.id }) }
             sessions = WindowsPersistentSessionProvider(materialStore, sessionTransactions, ::persistMaterialSnapshot)
-            signer = WindowsAccountSessions(sessions)
+            signer = RequestAwareWindowsSigner(WindowsSignerBridge(sessions, channels::channel))
             upstream = PlaygroundClient(state, signer, logs, captures, explicitProxy = explicitProxy,
                 sessionExpired = { materialStore.isExpired(it) == true })
                 .also {
@@ -286,6 +302,11 @@ internal class WindowsRuntime(
                 state.update { snapshot -> snapshot.copy(accounts = snapshot.accounts.filterNot { it.id == id }) }
                 materialStore.remove(id)
                 upstream.cancelAccount(id)
+                try {
+                    withContext(Dispatchers.IO) { ownedChannels?.forget(id) }
+                } catch (_: Exception) {
+                    throw GatewayFailure(500, "账号已移除，但签名器工作文件还未清理。重启 GGGateway 后会再次清理。")
+                }
             }
         }
     }
@@ -679,6 +700,8 @@ internal class WindowsRuntime(
         ownedHooks?.let { runCatching { it.close() } }
         ownedHooks = null
         withContext(Dispatchers.IO) {
+            ownedChannels?.let { runCatching { it.close() } }
+            ownedChannels = null
             ownedClient?.http?.let { http ->
                 http.dispatcher.cancelAll()
                 http.connectionPool.evictAll()
