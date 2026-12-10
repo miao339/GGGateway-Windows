@@ -20,6 +20,15 @@ f50c3898289c2bfb76aae862b4fa1b19de32e11ed5e3d8090b49eeb57ddf6626  ktor-network-j
 99d298bf02246cd87ff73d5ca7808535f4cc75ab1457279ccd80c7298bbda631  ktor-server-core-jvm-3.3.3.jar
 ad020bd9cd5cae0f5f5d743fc8786dfbffb9dc1d8efb76a6b1972b3578c81d7a  ktor-utils-jvm-3.3.3.jar
 129cf6de3ee4ef12ad2a265acb932056eac9243ab6e5f053e8eb02e9cb14d894  ktor-websockets-jvm-3.3.3.jar
+1d9fbe43dd93c5a447ec13a9f877cfdaac17dc1da947b87439cb7d8ffbd731e3  netty-buffer-4.1.141.Final.jar
+a4e8bcd07e74ce3300ec18af52d1c4aa46b5a33ae25a6fe9ae281f812cb131b0  netty-codec-4.1.141.Final.jar
+2be71653e7a0214978282d95c3b41781a4386f3119ace935c9eeb52a7260812b  netty-codec-http-4.1.141.Final.jar
+7159b84c9002402c23a04d6ba6a4592759a5e3ad0be9527e1c1185bc2fdf7b9b  netty-codec-http2-4.1.141.Final.jar
+27ea9204a986e08cec79ba7bedb7e9c486efdd524323d519f6ed32f7a556e3aa  netty-common-4.1.141.Final.jar
+7074ebb3e72dad0ed9fecb6ebb3f85537d263429d7812dabf5bc9bfecfe38b1b  netty-handler-4.1.141.Final.jar
+22b830f044f9c3431d18eae317036cab097ccc75f8f498673d9dc32e84226b86  netty-resolver-4.1.141.Final.jar
+f25fec715e9d3a423df9086f5813b4b86aba53798031cb7ebac80d09188ea5cd  netty-transport-4.1.141.Final.jar
+eb0c6fd8134ab04d4abfe9aced91ded318473322ffcefe415b76680c4e8bee02  netty-transport-native-unix-common-4.1.141.Final.jar
 b1050081b14bb7a3a7e55a4d3ef01b5dcfabc453b4573a4fc019767191d5f4e0  okhttp-4.12.0.jar
 67543f0736fc422ae927ed0e504b98bc5e269fda0d3500579337cb713da28412  okio-jvm-3.6.0.jar
 7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832  slf4j-api-2.0.17.jar
