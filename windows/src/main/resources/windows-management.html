@@ -465,7 +465,7 @@
     <main class="workspace">
       <section id="recordsArea" class="results panel" aria-labelledby="resultsTitle" tabindex="-1">
         <div class="panel-head results-header">
-          <div><h2 id="resultsTitle">生成记录</h2><p id="resultsSummary">每页十条 · 最多保存 100 MB</p></div>
+          <div><h2 id="resultsTitle">生成记录</h2><p id="resultsSummary">每页十条 · 最多保存 50 MB</p></div>
           <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
         </div>
         <div id="armedReplay" class="armed-replay" hidden><span id="armedReplayModel" role="status"></span><button id="cancelReplay" type="button" class="small">取消回放</button></div>
@@ -479,7 +479,7 @@
         </div>
         <div id="recordList" class="record-list" aria-label="已保存记录" hidden></div>
         <nav id="resultsPages" class="records-pages" aria-label="生成记录分页" hidden><button id="previousResults" type="button" class="small">上一页</button><span id="resultsPageLabel" class="subtle"></span><button id="nextResults" type="button" class="small">下一页</button></nav>
-        <div class="retention"><p>生成记录和上游诊断共用 100 MB。清空后立即从列表移除，24 小时后删除。空间不足时先删除最旧记录。</p><button id="clearResults" type="button" class="small quiet danger">清空记录</button></div>
+        <div class="retention"><p>生成记录和上游诊断共用 50 MB。清空后立即从列表移除，24 小时后删除。空间不足时先删除最旧记录。</p><button id="clearResults" type="button" class="small quiet danger">清空记录</button></div>
       </section>
       <aside class="sidebar" id="managementArea" aria-labelledby="managementTitle" tabindex="-1">
         <div class="panel-head sidebar-heading"><h2 id="managementTitle">管理设置</h2><button id="statusButton" class="small quiet" type="button">刷新状态</button></div>
@@ -1092,7 +1092,7 @@
         }
         $('resultsEmpty').hidden = result.records.length !== 0;
         state.recordsVersion = typeof result.version === 'string' ? result.version : null;
-        $('resultsSummary').textContent = result.total + ' 条记录 · ' + (Math.max(0, Number(result.storageBytes) || 0) / 1_000_000).toFixed(1) + ' / 100 MB' + (result.cleared ? ' · ' + result.cleared + ' 条等待删除' : '');
+        $('resultsSummary').textContent = result.total + ' 条记录 · ' + (Math.max(0, Number(result.storageBytes) || 0) / 1_000_000).toFixed(1) + ' / 50 MB' + (result.cleared ? ' · ' + result.cleared + ' 条等待删除' : '');
         errorAt('resultsError');
       } catch (error) {
         if (!automatic) errorAt('resultsError', controller.signal.aborted ? '记录列表读取超时，请重试。' : error.message);
@@ -1104,7 +1104,7 @@
     }
     async function clearResults() {
       if (state.clearBusy || state.listBusy) return;
-      if (!window.confirm('清空生成记录和上游诊断列表？记录将在 24 小时后自动删除；100 MB 上限可能使最旧记录提前删除。')) return;
+      if (!window.confirm('清空生成记录和上游诊断列表？记录将在 24 小时后自动删除；50 MB 上限可能使最旧记录提前删除。')) return;
       cancelAutomaticResults(); state.clearBusy = true; recordControls();
       try {
         const result = await api('/__ggw/results/clear', { method: 'POST', body: {} });
