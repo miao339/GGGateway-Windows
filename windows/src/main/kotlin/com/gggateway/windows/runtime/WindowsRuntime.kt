@@ -185,10 +185,14 @@ internal class WindowsRuntime(
             logs = RuntimeLogStore(root.resolve("logs").toFile(), { state.snapshot.config }, scope)
             records = InvocationStore(root.resolve("invocations").toFile()) { state.snapshot.config }
             captures = RawTrafficStore(root.resolve("captures").toFile()) { state.snapshot.config }
-            val proxyUri = URI(loaded.config.proxyUrl)
-            val explicitProxy = Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyUri.host, proxyUri.port))
+            // An empty proxyUrl means "connect directly"; only build an explicit proxy when one is configured.
+            val proxyUri = loaded.config.proxyUrl.takeIf { it.isNotBlank() }?.let { URI(it) }
+            val explicitProxy = proxyUri?.let {
+                Proxy(Proxy.Type.HTTP, InetSocketAddress(it.host, it.port))
+            }
             val networkHttp = OkHttpClient.Builder()
-                .proxy(explicitProxy).cookieJar(CookieJar.NO_COOKIES)
+                .apply { if (explicitProxy != null) proxy(explicitProxy) }
+                .cookieJar(CookieJar.NO_COOKIES)
                 .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
                 .connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
                 .writeTimeout(15, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
