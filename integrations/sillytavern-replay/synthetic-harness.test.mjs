@@ -12,7 +12,8 @@ if (!checkout) throw new Error('Set SILLYTAVERN_ROOT to a SillyTavern 1.19.1 che
 const preparation = spawnSync('python', [root + 'prepare-core-patch.py', '--source-root', checkout, '--patched-json'], {
     encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
 });
-assert.equal(preparation.status, 0, 'Pinned public source must pass the hash and anchor gates');
+if (preparation.error) throw preparation.error;
+assert.equal(preparation.status, 0, preparation.stderr.trim() || 'Pinned source verification failed');
 const sources = JSON.parse(preparation.stdout);
 const script = sources['public/script.js'];
 const openai = sources['public/scripts/openai.js'];

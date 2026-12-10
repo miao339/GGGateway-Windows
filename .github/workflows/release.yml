@@ -8,7 +8,7 @@ on:
       ref:
         description: Existing release tag to build
         required: true
-        default: v0.1.0-preview.1
+        default: v0.1.0-preview.2
 
 permissions:
   contents: read
@@ -40,6 +40,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Set up Python for the integration tests and packager
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
