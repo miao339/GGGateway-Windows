@@ -1,0 +1,229 @@
+--- a/public/script.js
++++ b/public/script.js
+@@ -4276,6 +4276,7 @@
+  * @property {string} [quietImage] Image URL to use for the quiet prompt (defaults to empty string)
+  * @property {string} [quietName] Name to use for the quiet prompt (defaults to "System:")
+  * @property {number} [depth] Recursion depth for the generation. Used to prevent infinite loops in tool calls.
++ * @property {function({request: object, signal: AbortSignal, depth: number}): Promise<Response>} [responseProvider] Request-local response transport; never falls back to a live fetch.
+  * @property {JsonSchema} [jsonSchema] JSON schema to use for the structured generation. Usually requires a special instruction.
+  */
+ 
+@@ -4287,7 +4288,24 @@
+  * @param {boolean} dryRun Whether to actually generate a message or just assemble the prompt
+  * @returns {Promise<any>} Returns a promise that resolves when the text is done generating.
+  */
+-export async function Generate(type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, jsonSchema = null, depth = 0 } = {}, dryRun = false) {
++export async function Generate(type, { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, jsonSchema = null, depth = 0, responseProvider = null } = {}, dryRun = false) {
++    if (responseProvider !== null) {
++        if (typeof responseProvider !== 'function' || dryRun || selected_group || main_api !== 'openai'
++            || oai_settings.chat_completion_source !== chat_completion_sources.CUSTOM
++            || !Number.isInteger(depth) || depth < 0
++            || !['normal', 'regenerate', 'continue'].includes(type) || (type === 'continue' && depth === 0)) {
++            throw new Error('Request-local replay does not support this generation context');
++        }
++        if (depth === 0 && isGenerating()) throw new Error('A foreground generation is already running');
++    }
++    const providerChat = responseProvider ? [getCurrentChatId(), characters[this_chid]?.avatar] : null;
++    const checkProviderContext = () => {
++        if (providerChat && (selected_group || main_api !== 'openai'
++            || oai_settings.chat_completion_source !== chat_completion_sources.CUSTOM
++            || providerChat[0] !== getCurrentChatId() || providerChat[1] !== characters[this_chid]?.avatar)) {
++            throw new Error('Request-local replay context changed');
++        }
++    };
+     console.log('Generate entered');
+     setGenerationProgress(0);
+     generation_started = new Date();
+@@ -4340,6 +4358,8 @@
+             toastr.error(t`Verify that the server is running and accessible.`, t`ST Server cannot be reached`);
+             throw new Error('Server unreachable');
+         }
++
++        checkProviderContext();
+ 
+         // Hide swipes if not in a dry run.
+         hideSwipeButtons();
+@@ -5327,6 +5347,7 @@
+      * @throws {Error|object} Error with message text, or Error with response JSON (OAI/Horde), or the actual response JSON (novel|textgenerationwebui|kobold)
+      */
+     async function finishGenerating() {
++        checkProviderContext();
+         if (power_user.console_log_prompts) {
+             console.log(generate_data.prompt);
+         }
+@@ -5390,7 +5411,7 @@
+                 streamingProcessor.firstMessageText = '';
+             }
+ 
+-            streamingProcessor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema });
++            streamingProcessor.generator = await sendStreamingRequest(type, generate_data, { jsonSchema, responseProvider, depth });
+ 
+             hideSwipeButtons();
+             let getMessage = await streamingProcessor.generate();
+@@ -5432,25 +5453,27 @@
+                     streamingProcessor = null;
+                     depth = depth + 1;
+                     await ToolManager.saveFunctionToolInvocations(invocationResult.invocations);
+-                    return Generate('normal', { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, depth }, dryRun);
++                    return Generate('normal', { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, depth, responseProvider }, dryRun);
+                 }
+             }
+ 
+             if (isStreamFinished) {
+                 await streamingProcessor.onFinishStreaming(streamingProcessor.messageId, getMessage);
+                 streamingProcessor = null;
+-                triggerAutoContinue(messageChunk, isImpersonate);
++                await triggerAutoContinue(messageChunk, isImpersonate, { responseProvider, depth });
+                 return Object.defineProperties(new String(getMessage), {
+                     'messageChunk': { value: messageChunk },
+                     'fromStream': { value: true },
+                 });
+             }
+         } else {
+-            return await sendGenerationRequest(type, generate_data, { jsonSchema });
+-        }
+-    }
+-
+-    return finishGenerating().then(onSuccess, onError);
++            return await sendGenerationRequest(type, generate_data, { jsonSchema, responseProvider, depth });
++        }
++    }
++
++    return responseProvider !== null
++        ? finishGenerating().then(onSuccess).catch(onError)
++        : finishGenerating().then(onSuccess, onError);
+ 
+     /**
+      * Handles the successful response from the generation API.
+@@ -5459,6 +5482,7 @@
+      * @throws {Error} Throws an error if the response data contains an error message
+      */
+     async function onSuccess(data) {
++        checkProviderContext();
+         if (!data) return;
+ 
+         if (data?.fromStream) {
+@@ -5555,7 +5579,7 @@
+ 
+                 depth = depth + 1;
+                 await ToolManager.saveFunctionToolInvocations(invocationResult.invocations);
+-                return Generate('normal', { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, depth }, dryRun);
++                return Generate('normal', { automatic_trigger, force_name2, quiet_prompt, quietToLoud, skipWIAN, force_chid, signal, quietImage, quietName, depth, responseProvider }, dryRun);
+             }
+         }
+ 
+@@ -5565,6 +5589,7 @@
+ 
+         const isAborted = abortController && abortController.signal.aborted;
+         if (!isAborted && power_user.auto_swipe && generatedTextFiltered(getMessage)) {
++            if (responseProvider) throw new Error('Request-local replay auto-swipe is unsupported');
+             is_send_press = false;
+             return await swipe(null, SWIPE_DIRECTION.RIGHT, { source: SWIPE_SOURCE.AUTO_SWIPE, repeated: true, forceMesId: chat.length - 1 });
+         }
+@@ -5575,7 +5600,7 @@
+         streamingProcessor = null;
+ 
+         if (type !== 'quiet') {
+-            triggerAutoContinue(messageChunk, isImpersonate);
++            await triggerAutoContinue(messageChunk, isImpersonate, { responseProvider, depth });
+         }
+ 
+         // Don't break the API chain that expects a single string in return
+@@ -5780,13 +5805,14 @@
+  * @param {string} messageChunk Current message chunk
+  * @param {boolean} isImpersonate Is the user impersonation
+  */
+-export function triggerAutoContinue(messageChunk, isImpersonate) {
++export function triggerAutoContinue(messageChunk, isImpersonate, { responseProvider = null, depth = 0 } = {}) {
+     if (selected_group) {
+         console.debug('Auto-continue is disabled for group chat');
+         return;
+     }
+ 
+     if (shouldAutoContinue(messageChunk, isImpersonate)) {
++        if (responseProvider !== null) return Generate('continue', { responseProvider, depth: depth + 1 });
+         $('#option_continue').trigger('click');
+     }
+ }
+@@ -6103,6 +6129,8 @@
+ /**
+  * @typedef {object} AdditionalRequestOptions
+  * @property {JsonSchema} [jsonSchema]
++ * @property {Function} [responseProvider] Request-local response provider.
++ * @property {number} [depth] Request-local recursion depth.
+  */
+ 
+ /**
+@@ -6114,6 +6142,7 @@
+  * @throws {Error|object}
+  */
+ export async function sendGenerationRequest(type, data, options = {}) {
++    if (options.responseProvider != null && main_api !== 'openai') throw new Error('Request-local replay backend changed');
+     if (main_api === 'openai') {
+         return await sendOpenAIRequest(type, data.prompt, abortController.signal, options);
+     }
+@@ -6145,6 +6174,7 @@
+  * @returns {Promise<any>} Streaming generator
+  */
+ export async function sendStreamingRequest(type, data, options = {}) {
++    if (options.responseProvider != null && main_api !== 'openai') throw new Error('Request-local replay backend changed');
+     if (abortController?.signal?.aborted) {
+         throw new Error('Generation was aborted.');
+     }
+--- a/public/scripts/openai.js
++++ b/public/scripts/openai.js
+@@ -3135,7 +3135,11 @@
+  * @returns {Promise<unknown>}
+  * @throws {Error}
+  */
+-async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null } = {}) {
++async function sendOpenAIRequest(type, messages, signal, { jsonSchema = null, responseProvider = null, depth = 0 } = {}) {
++    if (responseProvider !== null && (typeof responseProvider !== 'function'
++        || oai_settings.chat_completion_source !== chat_completion_sources.CUSTOM)) {
++        throw new Error('Request-local response provider is unavailable for this source');
++    }
+     // Provide default abort signal
+     if (!signal) {
+         signal = new AbortController().signal;
+@@ -3146,12 +3150,16 @@
+     await eventSource.emit(event_types.CHAT_COMPLETION_SETTINGS_READY, generate_data);
+ 
+     const generate_url = '/api/backends/chat-completions/generate';
+-    const response = await fetch(generate_url, {
+-        method: 'POST',
+-        body: JSON.stringify(generate_data),
+-        headers: getRequestHeaders(),
+-        signal: signal,
+-    });
++    // This closure is passed by one Generate call; it is never installed on global fetch or events.
++    const response = responseProvider !== null
++        ? await responseProvider({ request: JSON.parse(JSON.stringify(generate_data)), signal, depth })
++        : await fetch(generate_url, {
++            method: 'POST',
++            body: JSON.stringify(generate_data),
++            headers: getRequestHeaders(),
++            signal: signal,
++        });
++    if (!(response instanceof Response)) throw new Error('Request-local transport returned an invalid response');
+ 
+     if (!response.ok) {
+         tryParseStreamingError(response, await response.text());
+--- a/public/scripts/st-context.js
++++ b/public/scripts/st-context.js
+@@ -18,6 +18,7 @@
+     getCharacters,
+     getCurrentChatId,
+     getRequestHeaders,
++    isGenerating,
+     getThumbnailUrl,
+     main_api,
+     max_context,
+@@ -141,6 +142,8 @@
+         deleteLastMessage,
+         deleteMessage,
+         generate: Generate,
++        isGenerating,
++        responseProviderCapabilities: Object.freeze({ version: 1, singleChatOnly: true, entryTypes: Object.freeze(['normal', 'regenerate']) }),
+         sendStreamingRequest,
+         sendGenerationRequest,
+         stopGeneration,

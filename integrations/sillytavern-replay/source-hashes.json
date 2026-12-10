@@ -1,0 +1,15 @@
+{
+  "sillyTavernVersion": "1.19.1",
+  "commit": "82b64a45c34facbc98ff4b9f33c067d3ccab6a17",
+  "authority": "Public Git source at the pinned commit; SHA-256 with CRLF normalized to LF",
+  "sha256": {
+    "public/script.js": "f156c31107cabdb70ec6adbeefb284e442bda3f8d8703e6ec787d6dca0a525f7",
+    "public/scripts/openai.js": "0b77c30282825540265d5a09e681e5ccacf6760b05111ec880ffe237a9250604",
+    "public/scripts/st-context.js": "5a91ce36a343041c81351953baba10a54a7576f15571c01ef1af8c19bcc0e30d"
+  },
+  "referenceSha256": {
+    "src/endpoints/backends/chat-completions.js": "53f429859efcfb29dd8becfebf7ff0ae49256ea795a0c81c320930fab5a407e7",
+    "src/util.js": "d33d67234af4e188bb7fcfac9c3ca7952c19e8c58791e96b19f9ad748dd168cd",
+    "src/prompt-converters.js": "eadc6ccd7961273c887c0986c2ed1ffe61e2e7da03f83afeb8ba4dc5a5041a13"
+  }
+}

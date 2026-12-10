@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "minimum": { "sillytavern": "1.19.1", "tavernHelper": null },
+  "requirements": [
+    { "id": "host-context", "owner": "sillytavern", "symbol": "SillyTavern.getContext", "required": true, "fallback": null },
+    { "id": "normal-generation", "owner": "sillytavern", "symbol": "SillyTavern.getContext().generate", "required": true, "fallback": null },
+    { "id": "request-local-provider-v1", "owner": "provider", "symbol": "SillyTavern.getContext().responseProviderCapabilities.version", "required": true, "fallback": null },
+    { "id": "foreground-busy-state", "owner": "sillytavern", "symbol": "SillyTavern.getContext().isGenerating", "required": true, "fallback": null },
+    { "id": "native-yaml-overrides", "owner": "sillytavern", "symbol": "SillyTavern.libs.yaml.parse", "required": false, "fallback": "Reject nonempty custom_include_body/custom_exclude_body if the native parser is unavailable" }
+  ],
+  "candidateOnly": true,
+  "corePatchRequired": "sillytavern-1.19.1-response-provider.patch",
+  "unsupported": ["group chats", "quiet entry", "swipe entry", "impersonate", "dry run", "automatic swipe", "custom_prompt_post_processing other than empty/none", "YAML overrides without native parser", "multimodal messages", "special OpenAI/koboldcpp model transforms"],
+  "realHostAccepted": false
+}

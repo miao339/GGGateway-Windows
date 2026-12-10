@@ -1,0 +1,437 @@
+package com.gggateway.windows.runtime
+
+import com.gggateway.gateway.*
+import com.gggateway.windows.signing.WindowsSignerSessionException
+import io.ktor.http.*
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.*
+import java.io.ByteArrayOutputStream
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.util.HexFormat
+import kotlin.coroutines.CoroutineContext
+
+private const val MAX_LOCAL_API_KEY_LENGTH = 1024
+private const val MAX_LOCAL_API_KEY_BODY_BYTES = 8192
+
+private fun loopbackHttpOrigins(port: Int): Set<String> {
+    val suffix = if (port == 80) "" else ":$port"
+    return setOf("http://127.0.0.1$suffix", "http://localhost$suffix", "http://[::1]$suffix")
+}
+
+/** Narrow Windows host seam; the vendored core remains unchanged on disk. */
+interface WindowsGatewayHooks {
+    suspend fun route(call: ApplicationCall): Boolean
+    fun modelList(protocol: ApiProtocol, query: Map<String, String>): JsonElement? = null
+    suspend fun tryReplay(call: ApplicationCall, protocol: ApiProtocol, request: JsonObject,
+        requestedModel: String, stream: Boolean, jsonArray: Boolean): Boolean = false
+    fun start() {}
+    fun close() {}
+    suspend fun begin(id: String, protocol: ApiProtocol, request: JsonObject, spec: ModelSpec): CoroutineContext
+    suspend fun finish(record: InvocationRecord, code: Int, error: String?)
+}
+
+internal interface WindowsUpstreamDiagnosticHook {
+    suspend fun recordUpstreamDiagnostic(operation: WindowsDiagnosticOperation, httpStatus: Int?, rawResponse: String?, localNote: String)
+    suspend fun recordAccountPage(httpStatus: Int?, googleError: GoogleNativeErrorDetails?, note: String)
+}
+
+internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root: Path) : WindowsGatewayHooks, WindowsUpstreamDiagnosticHook {
+    internal val store = WindowsResultStore(root.resolve("results"))
+    private val replay = WindowsReplayLedger(store::requireReplayable)
+    private val armedReplay = WindowsArmedReplay(store::read, store::requireReplayable)
+    private val active = MutableStateFlow<Map<String, WindowsResultStore.Writer>>(emptyMap())
+    private val progressWaiters = Semaphore(16)
+    private val progressCursor = Regex("[0-9a-f]{64}")
+    private val json = Json { ignoreUnknownKeys = false }
+
+    override fun start() { store.startMaintenance() }
+
+    override fun close() { armedReplay.cancel(); store.close() }
+
+    override suspend fun recordUpstreamDiagnostic(operation: WindowsDiagnosticOperation, httpStatus: Int?, rawResponse: String?, localNote: String) {
+        withContext(Dispatchers.IO) { store.diagnostics.save(operation, httpStatus, rawResponse, localNote) }
+    }
+
+    override suspend fun recordAccountPage(httpStatus: Int?, googleError: GoogleNativeErrorDetails?, note: String) {
+        withContext(Dispatchers.IO) { store.diagnostics.save(WindowsDiagnosticOperation.AccountPage, httpStatus, null, note, googleError) }
+    }
+
+    override fun modelList(protocol: ApiProtocol, query: Map<String, String>): JsonElement =
+        runtime.clientModelList(protocol, query)
+
+    override suspend fun tryReplay(call: ApplicationCall, protocol: ApiProtocol, request: JsonObject,
+        requestedModel: String, stream: Boolean, jsonArray: Boolean): Boolean =
+        armedReplay.deliver(call, protocol, request, requestedModel, stream, jsonArray, runtime.gateway.windowsReplaySignatures)
+
+    override suspend fun begin(id: String, protocol: ApiProtocol, request: JsonObject, spec: ModelSpec): CoroutineContext {
+        // An unrecognized replay marker can never escape as an ordinary model request.
+        if (request.containsKey("ggw_replay")) throw GatewayFailure(409, "请使用指定结果取回入口；未请求上游。")
+        val writer = withContext(Dispatchers.IO) { store.begin(id, protocol, request, spec) }
+        active.update { current -> check(id !in current); current + (id to writer) }
+        return WindowsGenerationObservation(writer)
+    }
+
+    override suspend fun finish(record: InvocationRecord, code: Int, error: String?) {
+        val id = record.id
+        val writer = active.value[id] ?: return
+        try {
+            val timing = record.durationMs?.let { WindowsResultTiming(it, record.ttftMs, record.tokensPerSecond) }
+            val result = withContext(Dispatchers.IO) { writer.finish(record.status, code, error, timing) }
+            if (record.status == InvocationStatus.SUCCESS && !result.complete)
+                runtime.logs.log("Archive", "生成已交付，但完整本地保存失败；记录已标为不可取回。", LogLevel.ERROR)
+        }
+        catch (_: Exception) { runtime.logs.log("Archive", "完整结果保存失败，此条不能作为完整缓存取回。", LogLevel.ERROR) }
+        finally { active.update { it - id } }
+    }
+
+    override suspend fun route(call: ApplicationCall): Boolean {
+        val path = call.request.path()
+        if (path != "/" && path != "/health" && !path.startsWith("/__ggw/")) return false
+        try {
+            val config = runtime.config
+            val host = call.request.headers[HttpHeaders.Host].orEmpty().lowercase()
+            if (!call.isDirectLoopback() ||
+                host !in setOf("127.0.0.1:${config.port}", "localhost:${config.port}", "[::1]:${config.port}"))
+                throw GatewayFailure(403, "管理入口仅接受本机地址。")
+            val origin = call.request.headers[HttpHeaders.Origin]
+            val ownOrigins = loopbackHttpOrigins(config.port)
+            val allowedOrigins = ownOrigins + runtime.replayTavernPort?.let(::loopbackHttpOrigins).orEmpty()
+            if (origin != null && origin !in allowedOrigins) throw GatewayFailure(403, "此网页来源不允许访问本地结果。")
+            if (origin != null) {
+                call.response.header(HttpHeaders.AccessControlAllowOrigin, origin)
+                call.response.header(HttpHeaders.Vary, "Origin")
+                call.response.header(HttpHeaders.AccessControlAllowHeaders, "Authorization, Content-Type, X-GGW-Management")
+                call.response.header(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")
+            }
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.response.header("X-Content-Type-Options", "nosniff")
+            if (call.request.httpMethod == HttpMethod.Options) {
+                call.respondText("", status = HttpStatusCode.NoContent); return true
+            }
+            if (path == "/health") { send(call, buildJsonObject { put("ok", true); put("candidate", true) }); return true }
+            if (path == "/" && call.request.httpMethod == HttpMethod.Get) {
+                // A cross-site iframe cannot turn the management page into a credential oracle.
+                call.response.header("X-Frame-Options", "DENY")
+                call.response.header("Referrer-Policy", "no-referrer")
+                val page = javaClass.getResourceAsStream("/windows-management.html")?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: throw GatewayFailure(503, "管理页面尚未打包。")
+                call.respondText(page, ContentType.Text.Html); return true
+            }
+            val apiKey = runtime.state.snapshot.config.apiKey
+            val token = call.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
+            val bearer = apiKey.isNotEmpty() && LocalApiKey.matches(apiKey, token)
+            val fetchSite = call.request.headers["Sec-Fetch-Site"]?.lowercase()
+            val management = call.request.headers["X-GGW-Management"] == "1" &&
+                (origin == null || origin in ownOrigins) && fetchSite !in setOf("cross-site", "same-site")
+            if (!management && !bearer) throw GatewayFailure(401, "需要本地管理页面或正确的 API Key。")
+            when {
+                path == "/__ggw/status" && call.request.httpMethod == HttpMethod.Get -> send(call, status())
+                path == "/__ggw/region/resume" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    if (active.value.isNotEmpty()) throw GatewayFailure(409, "还有生成请求正在运行；结束后再恢复调用。")
+                    val resumed = runtime.resumeRegionCalls()
+                    send(call, buildJsonObject { put("resumed", resumed); put("networkRequestSent", false) })
+                }
+                path == "/__ggw/progress" && call.request.httpMethod == HttpMethod.Get && management ->
+                    send(call, progress(call.request.queryParameters["after"]))
+                path == "/__ggw/replay/arm" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val body = body(call)
+                    val selected = withContext(Dispatchers.IO) { armedReplay.arm(body["resultId"].text.orEmpty(), body["kinds"]) }
+                    send(call, selected)
+                }
+                path == "/__ggw/replay/cancel" && call.request.httpMethod == HttpMethod.Post && management ->
+                    send(call, armedReplay.cancel())
+                path == "/__ggw/models" && call.request.httpMethod == HttpMethod.Get && management ->
+                    send(call, runtime.modelManagement())
+                path == "/__ggw/models" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val selected = body(call)["selected"] as? JsonArray
+                        ?: throw GatewayFailure(400, "请选择要显示的基础模型。")
+                    val ids = selected.map { value ->
+                        val id = value as? JsonPrimitive
+                        if (id == null || !id.isString) throw GatewayFailure(400, "模型编号必须是文本。")
+                        id.content
+                    }
+                    runtime.saveVisibleModels(ids)
+                    send(call, buildJsonObject { put("saved", true) })
+                }
+                path == "/__ggw/connection" && call.request.httpMethod == HttpMethod.Get && management -> send(call, buildJsonObject {
+                    put("baseUrl", "http://127.0.0.1:${config.port}/v1")
+                    put("apiKey", apiKey)
+                    put("keyRequired", apiKey.isNotEmpty())
+                })
+                path == "/__ggw/connection/replay-port" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val value = body(call, 1024)["port"]
+                    val port = if (value == JsonNull) null else
+                        (value as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 1..65_535 }
+                            ?: throw GatewayFailure(400, "酒馆端口须为 1 到 65535 的整数，留空可关闭扩展访问。")
+                    runtime.saveReplayTavernPort(port)
+                    send(call, buildJsonObject { put("port", port) })
+                }
+                path == "/__ggw/connection/key" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val value = body(call, MAX_LOCAL_API_KEY_BODY_BYTES)["apiKey"] as? JsonPrimitive
+                    if (value == null || !value.isString) throw GatewayFailure(400, "API Key 必须是文本。")
+                    val nextKey = value.content.trim()
+                    if (nextKey.length > MAX_LOCAL_API_KEY_LENGTH || (nextKey.isNotEmpty() && !LocalApiKey.valid(nextKey)))
+                        throw GatewayFailure(400, "API Key 最多 ${MAX_LOCAL_API_KEY_LENGTH} 个字符，可用英文字母、数字和英文符号。")
+                    runtime.state.update { current -> current.copy(config = current.config.copy(apiKey = nextKey)) }
+                    send(call, buildJsonObject {
+                        put("saved", true)
+                        put("keyRequired", nextKey.isNotEmpty())
+                    })
+                }
+                path == "/__ggw/results" && call.request.httpMethod == HttpMethod.Get -> {
+                    val pageValue = call.request.queryParameters["page"]
+                    val page = pageValue?.toIntOrNull()
+                    if (pageValue != null && (page == null || page < 1)) throw GatewayFailure(400, "页码须为正整数。")
+                    val value = withContext(Dispatchers.IO) {
+                        if (page != null) store.page(page) else JsonArray(store.list())
+                    }
+                    val measured = if (value is JsonArray) JsonArray(value.map { resultMeasurements(it.jsonObject) })
+                        else JsonObject(value.jsonObject + ("records" to JsonArray(value["records"].items.map { resultMeasurements(it.jsonObject) })))
+                    send(call, measured)
+                }
+                path == "/__ggw/results/clear" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val cleared = withContext(Dispatchers.IO) { store.clearAll() }
+                    // A pending replay must fail locally if cleared, rather than falling through to generation.
+                    send(call, cleared)
+                }
+                path == "/__ggw/diagnostics" && call.request.httpMethod == HttpMethod.Get && management -> {
+                    val pageValue = call.request.queryParameters["page"]
+                    val page = pageValue?.toIntOrNull()
+                    if (pageValue != null && (page == null || page < 1)) throw GatewayFailure(400, "页码须为正整数。")
+                    send(call, store.diagnostics.page(page ?: 1))
+                }
+                path.startsWith("/__ggw/diagnostics/") && call.request.httpMethod == HttpMethod.Get && management -> {
+                    val id = path.removePrefix("/__ggw/diagnostics/")
+                    send(call, store.diagnostics.detail(id))
+                }
+                path.startsWith("/__ggw/results/") && call.request.httpMethod == HttpMethod.Get -> {
+                    val tail = path.removePrefix("/__ggw/results/")
+                    val exported = tail.endsWith("/export")
+                    val id = tail.removeSuffix("/export")
+                    val value = withContext(Dispatchers.IO) { val record = store.read(id); if (exported) store.export(record) else store.detail(record) }
+                    send(call, if (exported) value else resultMeasurements(value))
+                }
+                path == "/__ggw/accounts/import" && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val body = body(call)
+                    val added = runtime.importAccount(body["cookieText"].text.orEmpty(), body["label"].text ?: "账号",
+                        body["authUser"].integer ?: 0)
+                    send(call, buildJsonObject {
+                        put("id", added.id); put("tier", added.tier.label); put("directoryLoaded", added.directoryLoaded)
+                        if (!added.directoryLoaded) {
+                            put("localNote", "账号已保存，模型目录尚未更新。" + added.directory.message.orEmpty())
+                            added.directory.googleError?.let { put("googleError", it.toJson()) }
+                        }
+                    })
+                }
+                path.startsWith("/__ggw/accounts/") && path.endsWith("/email") && call.request.httpMethod == HttpMethod.Get && management -> {
+                    val id = path.removePrefix("/__ggw/accounts/").removeSuffix("/email")
+                    send(call, buildJsonObject { put("email", runtime.accountEmail(id)) })
+                }
+                path.startsWith("/__ggw/accounts/") && path.endsWith("/enabled") && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val id = path.removePrefix("/__ggw/accounts/").removeSuffix("/enabled")
+                    val enabled = (body(call)["enabled"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+                        ?: throw GatewayFailure(400, "启用状态必须是布尔值。")
+                    runtime.setAccountEnabled(id, enabled)
+                    val updated = runtime.state.account(id)
+                    send(call, buildJsonObject {
+                        put("enabled", enabled)
+                        put("available", updated != null && accountAvailable(updated, runtime.materialStore.isExpired(id)))
+                    })
+                }
+                path.startsWith("/__ggw/accounts/") && path.endsWith("/delete") && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val id = path.removePrefix("/__ggw/accounts/").removeSuffix("/delete")
+                    runtime.removeAccount(id)
+                    send(call, buildJsonObject { put("deleted", true) })
+                }
+                path.startsWith("/__ggw/accounts/") && path.endsWith("/refresh") && call.request.httpMethod == HttpMethod.Post && management -> {
+                    val id = path.removePrefix("/__ggw/accounts/").removeSuffix("/refresh")
+                    if (runtime.state.account(id) == null) throw GatewayFailure(404, "账号不存在。")
+                    val refreshed = runtime.refreshAccount(id)
+                    if (!refreshed) throw GatewayFailure(502, "账号会话已重新检查，但套餐或模型目录刷新失败；没有调用模型。")
+                    send(call, buildJsonObject { put("refreshed", refreshed) })
+                }
+                path == "/__ggw/replay/prepare" && call.request.httpMethod == HttpMethod.Post && bearer -> {
+                    val body = body(call)
+                    val record = withContext(Dispatchers.IO) { store.read(body["resultId"].text.orEmpty()) }
+                    val request = body["request"] as? JsonObject ?: throw GatewayFailure(400, "缺少本次请求。")
+                    val scope = body["scope"] as? JsonObject ?: throw GatewayFailure(400, "缺少聊天回合。")
+                    val ticket = replay.prepare(record, body["operationId"].text.orEmpty(), scope, request, body["purpose"].text ?: "regenerate")
+                    send(call, buildJsonObject { put("ticket", ticket) })
+                }
+                path == "/__ggw/replay" && call.request.httpMethod == HttpMethod.Post && bearer -> deliverReplay(call, body(call))
+                else -> throw GatewayFailure(404, "不支持的管理操作。")
+            }
+        } catch (failure: GatewayFailure) {
+            if (!call.response.isCommitted) send(call, buildJsonObject { put("error", buildJsonObject { put("message", failure.message) }) }, failure.status)
+        } catch (failure: WindowsAccountBootstrapException) {
+            if (!call.response.isCommitted) send(call, buildJsonObject { put("error", buildJsonObject {
+                put("code", failure.code); put("message", failure.message)
+                failure.googleError?.let { put("googleError", it.toJson()) }
+            }) }, failure.status)
+        } catch (failure: WindowsPreferencesException) {
+            if (!call.response.isCommitted) send(call, buildJsonObject { put("error", buildJsonObject {
+                put("code", "LOCAL_PREFERENCES_SAVE_FAILED"); put("message", "本地账号配置无法读取或保存，请检查文件占用、目录权限和可用空间。")
+            }) }, 500)
+        } catch (failure: WindowsSignerSessionException) {
+            if (!call.response.isCommitted) send(call, buildJsonObject { put("error", buildJsonObject {
+                put("code", "ACCOUNT_SESSION_CHANGED"); put("message", "账号会话材料已变化或不可用，请刷新页面确认当前账号。")
+            }) }, 409)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (!call.response.isCommitted) send(call, buildJsonObject { put("error", buildJsonObject { put("message", "本地操作失败，未自动发起或重发模型请求。") }) }, 400)
+        }
+        return true
+    }
+
+    private fun accountAvailable(account: Account, expired: Boolean?): Boolean =
+        account.available && runtime.signer.supportsAccount(account) && !runtime.signer.isEditing(account.id) && expired == false
+
+    private fun status(): JsonObject = buildJsonObject {
+        put("phase", runtime.gateway.phase.value.name)
+        put("baseUrl", "http://127.0.0.1:${runtime.config.port}/v1"); put("proxyUrl", runtime.config.proxyUrl)
+        put("replayTavernPort", runtime.replayTavernPort)
+        put("active", active.value.size)
+        put("recordsVersion", store.version)
+        put("diagnosticsVersion", store.version)
+        put("routing", runtime.state.snapshot.config.routing.name)
+        val accountMaintenance = runtime.accountMaintenance
+        put("accountMaintenance", buildJsonObject {
+            put("enabled", accountMaintenance.enabled); put("running", accountMaintenance.running)
+            put("cycles", accountMaintenance.cycles); put("rotationsSucceeded", accountMaintenance.rotationsSucceeded)
+            put("cookiesChanged", accountMaintenance.cookiesChanged); put("sessionsRenewed", accountMaintenance.sessionsRenewed)
+            put("skippedNoSeed", accountMaintenance.skippedNoSeed); put("failures", accountMaintenance.failures)
+        })
+        put("replay", armedReplay.status())
+        val regionPause = runtime.state.snapshot.regionPause
+        if (regionPause == null) put("regionPaused", false) else {
+            put("regionPaused", true)
+            put("regionPause", regionPause)
+            runtime.regionGoogleErrorForManagement()?.let { put("regionGoogleError", it.copy(source = "previous").toJson()) }
+        }
+        put("accounts", JsonArray(runtime.state.snapshot.accounts.map { account -> buildJsonObject {
+            put("id", account.id); put("label", account.label); put("tier", account.tier.label)
+            val expired = runtime.materialStore.isExpired(account.id)
+            put("enabled", account.enabled)
+            put("available", accountAvailable(account, expired))
+            put("editing", runtime.signer.isEditing(account.id))
+            put("loginRequired", account.loginRequired)
+            put("expired", expired?.let(::JsonPrimitive) ?: JsonNull)
+        } }))
+        put("limitations", JsonArray(listOf("此预览版支持本地记录回放，无法发起新的 Google 模型生成。",
+            "原始工具参数若由上游整份返回，将如实整份交付。").map(::JsonPrimitive)))
+    }
+
+    private suspend fun resultMeasurements(summary: JsonObject): JsonObject {
+        if (summary["durationMs"].long != null) return summary
+        val id = summary["id"].text ?: return summary
+        val trace = runCatching { runtime.records.detail(id) }.getOrNull() ?: return summary
+        if (trace.status == InvocationStatus.ACTIVE) return summary
+        val duration = trace.durationMs ?: return summary
+        return WindowsResultStore.withTiming(summary, WindowsResultTiming(duration, trace.ttftMs, trace.tokensPerSecond))
+    }
+
+    /** Only numeric measurements and routing status leave this view; prompt and result bodies stay in the archive. */
+    private fun progressSnapshot(ids: Set<String>, traces: Map<String, InvocationRecord>, version: String): JsonObject {
+        val rows = ids.mapNotNull(traces::get).sortedWith(compareByDescending<InvocationRecord> { it.startedAt }.thenBy { it.id })
+            .take(32).map { record -> buildJsonObject {
+                put("id", record.id)
+                put("model", record.model)
+                put("startedAt", record.startedAt)
+                val saving = record.status != InvocationStatus.ACTIVE
+                put("phase", if (saving) "saving" else if (record.ttftMs != null) "generating" else "waiting")
+                record.durationMs?.let { put("durationMs", it) }
+                record.ttftMs?.let { put("firstOutputMs", it) }
+                record.totalTokens?.takeIf { it >= 0 }?.let { put("totalTokens", it) }
+                record.thinkingTokens.takeIf { it > 0 }?.let { put("thoughtTokens", it) }
+                // The original GG calculation needs actual rising token samples. No live estimate.
+                val speed = if (saving) record.tokensPerSecond else record.copy(status = InvocationStatus.SUCCESS).tokensPerSecond
+                speed?.let { put("tokensPerSecond", it); put("rateKind", "observed") }
+            } }
+        val payload = buildJsonObject {
+            put("recordsVersion", version)
+            put("active", ids.size)
+            put("requests", JsonArray(rows))
+        }
+        val hash = MessageDigest.getInstance("SHA-256").digest(payload.toString().toByteArray(Charsets.UTF_8))
+        return JsonObject(payload + ("cursor" to JsonPrimitive(HexFormat.of().formatHex(hash))))
+    }
+
+    private suspend fun progress(after: String?): JsonObject {
+        fun current() = progressSnapshot(active.value.keys, runtime.records.visible.value, store.version)
+        val initial = current()
+        if (after == null) return initial
+        if (!progressCursor.matches(after)) throw GatewayFailure(400, "无效的进度标记。")
+        if (initial["cursor"].text != after) return initial
+        if (!progressWaiters.tryAcquire()) throw GatewayFailure(429, "打开的进度页面过多，请稍后重试。")
+        try {
+            return withTimeoutOrNull(15_000) {
+                combine(active, runtime.records.visible, store.versions) { writers, traces, version ->
+                    progressSnapshot(writers.keys, traces, version)
+                }.first { it["cursor"].text != after }
+            } ?: current()
+        } finally { progressWaiters.release() }
+    }
+
+    private suspend fun deliverReplay(call: ApplicationCall, body: JsonObject) {
+        val resultId = body["resultId"].text ?: throw GatewayFailure(400, "必须指定结果编号。")
+        val request = body["request"] as? JsonObject ?: throw GatewayFailure(400, "缺少本次明确请求。")
+        val scope = body["scope"] as? JsonObject ?: throw GatewayFailure(400, "缺少聊天回合绑定。")
+        val record = withContext(Dispatchers.IO) { store.read(resultId) }
+        replay.claim(record, body["operationId"].text.orEmpty(), scope, request, body["ticket"].text.orEmpty())
+        val candidate = record.native["candidates"].items.firstOrNull()
+        val parts = candidate["content"]["parts"].items.filterIsInstance<JsonObject>()
+        // Replay performs no model work. Historical usage stays in the immutable archive only.
+        val usage = Usage()
+        val chunk = GenerationChunk(parts, candidate["finishReason"].text, candidate["finishMessage"].text,
+            record.native["promptFeedback"] as? JsonObject, usage, record.native["responseId"].text)
+        val stream = request["stream"].boolean == true
+        val spec = ModelSpec(record.model, record.upstreamModel)
+        val conversion = ResponseConversion(ApiProtocol.OPENAI, spec, stream, true, false, false, runtime.gateway.windowsReplaySignatures)
+        call.response.header("X-GGW-Replay-Result", record.id)
+        call.response.header("X-GGW-Replay", "true")
+        if (stream) {
+            call.response.header("X-Accel-Buffering", "no")
+            call.respondBytesWriter(ContentType.Text.EventStream, HttpStatusCode.OK) {
+                suspend fun event(event: OutputEvent) { writeStringUtf8("data: ${event.body}\n\n"); flush() }
+                conversion.accept(chunk, ::event); conversion.finish(::event)
+                writeStringUtf8("data: [DONE]\n\n"); flush()
+            }
+        } else {
+            conversion.accept(chunk) {}
+            send(call, conversion.clientResponse() ?: throw GatewayFailure(409, "旧结果不能按本次协议交付。"))
+        }
+        conversion.commitSignatures()
+    }
+
+    private suspend fun body(call: ApplicationCall, maxBytes: Int = 32 * 1024 * 1024): JsonObject {
+        val input = call.receiveChannel()
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.readAvailable(buffer)
+            if (count < 0) break
+            if (output.size() + count > maxBytes) throw GatewayFailure(413, "本次输入过大。")
+            output.write(buffer, 0, count)
+        }
+        return json.parseToJsonElement(output.toString(Charsets.UTF_8)) as? JsonObject ?: throw GatewayFailure(400, "需要 JSON 对象。")
+    }
+
+    private suspend fun send(call: ApplicationCall, value: JsonElement, status: Int = 200) {
+        call.respondText(value.toString(), ContentType.Application.Json, HttpStatusCode.fromValue(status))
+    }
+}

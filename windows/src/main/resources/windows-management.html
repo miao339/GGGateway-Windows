@@ -1,0 +1,1519 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>GGGateway · 本地管理</title>
+  <script data-theme-init>
+    (() => {
+      const key = 'gggateway.theme';
+      const system = window.matchMedia('(prefers-color-scheme: dark)');
+      let preference = 'system';
+      const apply = (value) => {
+        preference = value === 'light' || value === 'dark' ? value : 'system';
+        const dark = preference === 'system' ? system.matches : preference === 'dark';
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        const toggle = document.getElementById('themeSwitch');
+        if (toggle) {
+          toggle.setAttribute('aria-checked', String(dark));
+          toggle.title = dark ? '切换到浅色' : '切换到深色';
+        }
+        const follow = document.getElementById('followSystemTheme');
+        if (follow) follow.checked = preference === 'system';
+      };
+      const save = (value) => {
+        apply(value);
+        try { window.localStorage.setItem(key, preference); } catch {}
+      };
+      try { apply(window.localStorage.getItem(key)); } catch { apply('system'); }
+      system.addEventListener('change', () => apply(preference));
+      window.addEventListener('storage', (event) => {
+        if (event.key === key || event.key === null) apply(event.newValue);
+      });
+      document.addEventListener('DOMContentLoaded', () => {
+        apply(preference);
+        document.getElementById('themeSwitch').addEventListener('click', () => {
+          save(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+        });
+        const follow = document.getElementById('followSystemTheme');
+        follow.addEventListener('change', () => save(follow.checked ? 'system' : document.documentElement.dataset.theme));
+      });
+    })();
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3f3f1;
+      --surface: #fff;
+      --soft: #f7f7f5;
+      --ink: #262624;
+      --muted: #595956;
+      --line: #d5d5d1;
+      --faint-line: #e5e5e1;
+      --accent: #494946;
+      --accent-dark: #30302e;
+      --accent-soft: #eaeae6;
+      --good: #464643;
+      --amber: #795016;
+      --amber-soft: #fff5df;
+      --red: #9c342d;
+      --control-bg: #f5f5f2;
+      --control-border: #91918c;
+      --hover: #e9e9e5;
+      --hover-border: #777773;
+      --accent-border: #a2a29c;
+      --on-accent: #fff;
+      --pill-bg: #ecece8;
+      --account-ready-fg: #16603b;
+      --account-ready-bg: #e0f4e7;
+      --tier-free-fg: #715400;
+      --tier-free-bg: #fff2b9;
+      --tier-pro-fg: #1d4e92;
+      --tier-pro-bg: #e4efff;
+      --tier-ultra-fg: #653699;
+      --tier-ultra-bg: #f1e8ff;
+      --good-bg: #e5e5e1;
+      --red-bg: #fff0ee;
+      --red-border: #c17369;
+      --amber-border: #bc8c38;
+      --focus: #51514d;
+      --masthead: linear-gradient(112deg, #fafaf8, #f1f1ee 68%, #e5e5e1);
+      --radius: 15px;
+      --gutter: clamp(16px, 1.8vw, 26px);
+      --mono: "IBM Plex Mono", Consolas, "Microsoft YaHei UI", monospace;
+      font: 14px/1.55 Inter, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #262624;
+      --surface: #30302e;
+      --soft: #2a2a28;
+      --ink: #f2f2ee;
+      --muted: #bfbfba;
+      --line: #51514d;
+      --faint-line: #42423f;
+      --accent: #ccccc7;
+      --accent-dark: #e3e3de;
+      --accent-soft: #41413e;
+      --good: #dadad4;
+      --amber: #f0cc90;
+      --amber-soft: #443827;
+      --red: #ffbab0;
+      --control-bg: #373735;
+      --control-border: #81817c;
+      --hover: #40403d;
+      --hover-border: #a4a49f;
+      --accent-border: #777772;
+      --on-accent: #242422;
+      --pill-bg: #40403c;
+      --account-ready-fg: #8ee3aa;
+      --account-ready-bg: #203e2c;
+      --tier-free-fg: #f7d966;
+      --tier-free-bg: #443b20;
+      --tier-pro-fg: #a6caff;
+      --tier-pro-bg: #243750;
+      --tier-ultra-fg: #d5b0ff;
+      --tier-ultra-bg: #3c2d4e;
+      --good-bg: #40403d;
+      --red-bg: #482f2d;
+      --red-border: #b6776d;
+      --amber-border: #b89258;
+      --focus: #d5d5cf;
+      --masthead: linear-gradient(112deg, #1f1f1d, #262624 68%, #363633);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; }
+    button, input, textarea, select { font: inherit; }
+    button, a, summary, input, textarea, select, [tabindex] { outline-offset: 3px; }
+    :focus-visible { outline: 3px solid var(--focus); }
+    [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    button {
+      color: var(--ink); background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 7px;
+      padding: 8px 13px; min-height: 40px; cursor: pointer; line-height: 1.35;
+      transition: background-color .12s ease, border-color .12s ease;
+    }
+    button:hover:not(:disabled) { background: var(--hover); border-color: var(--hover-border); }
+    button:disabled { cursor: default; opacity: .55; }
+    button.small { min-height: 34px; padding: 6px 11px; font-size: 13px; }
+    button.quiet { color: var(--muted); border-color: transparent; background: transparent; }
+    button.quiet:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
+    button.danger:hover:not(:disabled), button.account-delete:hover:not(:disabled) { color: var(--ink); background: var(--hover); text-decoration: underline; }
+    .subtle { color: var(--muted); font-size: 12px; }
+    .button-row, .dialog-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .full { width: 100%; }
+    .pill { display: inline-block; border-radius: 5px; padding: 2px 7px; font-size: 12px; font-weight: 550; line-height: 1.5; white-space: nowrap; color: var(--muted); background: var(--pill-bg); }
+    .pill.good { color: var(--good); background: var(--good-bg); }
+    .pill.warning { color: var(--amber); background: var(--amber-soft); }
+    .account .status-ready { color: var(--account-ready-fg); background: var(--account-ready-bg); }
+    .account .tier-free { color: var(--tier-free-fg); background: var(--tier-free-bg); }
+    .account .tier-pro { color: var(--tier-pro-fg); background: var(--tier-pro-bg); }
+    .account .tier-ultra { color: var(--tier-ultra-fg); background: var(--tier-ultra-bg); }
+
+    .frame { max-width: 1500px; margin-inline: auto; padding-inline: clamp(18px, 3.4vw, 58px); }
+    .masthead { color: var(--ink); background: var(--masthead); border-bottom: 3px solid var(--line); }
+    .topbar { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(340px, 1.2fr) auto; gap: clamp(18px, 3.6vw, 64px); align-items: center; padding-block: 22px; }
+    .brand, .health { display: flex; align-items: center; }
+    .brand { gap: 13px; min-width: 0; }
+    .mark { flex: 0 0 42px; height: 42px; position: relative; border-radius: 10px; color: var(--ink); background: var(--accent-soft); border: 1px solid var(--control-border); }
+    .mark::before, .mark::after { content: ""; position: absolute; width: 15px; height: 20px; border: 3px solid currentColor; border-right: 0; border-radius: 3px 0 0 3px; }
+    .mark::before { left: 8px; top: 9px; }
+    .mark::after { left: 17px; top: 13px; height: 16px; width: 13px; border-color: var(--muted); }
+    .title { min-width: 0; }
+    .title h1 { font-size: clamp(22px, 1.9vw, 29px); line-height: 1.16; letter-spacing: -.045em; margin: 0; font-weight: 700; }
+    .title p { color: var(--muted); margin: 4px 0 0; font-size: 12px; }
+    #baseUrl { font: 12px/1.45 var(--mono); overflow-wrap: anywhere; }
+    #baseUrl:not(:empty)::before { content: " / "; }
+    .overview { margin: 0; display: grid; grid-template-columns: 1.35fr 1fr 1.1fr; gap: 14px; }
+    .overview > div { min-width: 0; border-inline-start: 1px solid var(--line); padding-inline-start: clamp(11px, 1.6vw, 24px); }
+    .overview dt { font-size: 12px; color: var(--muted); }
+    .overview dd { font-size: 21px; line-height: 1.3; font-weight: 650; margin: 3px 0 0; font-variant-numeric: tabular-nums; }
+    .overview #phase { font-size: 16px; line-height: 1.7; }
+    .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
+    .theme-switch {
+      display: inline-grid; place-items: center; flex: none; min-height: 44px;
+      padding: 0; border: 0; border-radius: 999px; color: var(--muted); background: transparent;
+    }
+    .theme-switch:hover:not(:disabled) { background: transparent; }
+    .theme-track {
+      --thumb-size: 26px;
+      position: relative; display: grid; place-items: center;
+      grid-template-columns: repeat(2, var(--thumb-size)); grid-template-rows: var(--thumb-size);
+      padding: 2px; border: 1px solid var(--hover-border); border-radius: 999px; background: var(--control-bg);
+    }
+    .theme-switch:hover .theme-track { border-color: var(--muted); background: var(--hover); }
+    .theme-track::before {
+      content: ""; position: absolute; top: 2px; left: 2px; width: var(--thumb-size); height: var(--thumb-size);
+      border-radius: 50%; background: var(--accent-dark); transform: translateX(100%); transition: transform .22s ease-in-out;
+    }
+    [data-theme="dark"] .theme-track::before { transform: translateX(0); }
+    .theme-track svg { z-index: 1; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    [data-theme="dark"] .theme-moon, [data-theme="light"] .theme-sun { color: var(--on-accent); }
+    .health { justify-content: flex-end; gap: 7px; white-space: nowrap; font-size: 12px; color: var(--muted); }
+    .dot { width: 8px; height: 8px; display: inline-block; background: var(--muted); border-radius: 50%; }
+    .dot.good { background: var(--good); }
+    .health button { border-color: var(--hover-border); margin-inline-start: 4px; }
+    .health button:hover:not(:disabled) { border-color: var(--muted); }
+
+    .shell { padding-block: 27px 30px; }
+    .workspace { display: grid; grid-template-columns: clamp(265px, 23vw, 312px) minmax(0, 1fr); grid-template-areas: "settings records"; gap: clamp(16px, 2vw, 30px); align-items: start; }
+    .results { grid-area: records; min-width: 0; }
+    .sidebar { grid-area: settings; min-width: 0; }
+    .jump-nav { display: none; }
+    .results.panel, .sidebar { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 3px 10px #20201e06; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px var(--gutter); }
+    .panel-head h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+    .panel-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+    .panel-body { padding: 0 17px 17px; min-width: 0; }
+    .inline-error { margin: 10px 16px; color: var(--red); font-size: 13px; overflow-wrap: anywhere; }
+    .inline-error.panel-body { padding: 0; }
+    .empty { color: var(--muted); padding: 20px 16px; font-size: 13px; text-align: center; }
+    .sidebar-heading { padding: 13px 16px; min-height: 60px; }
+    .system-theme-option { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 17px 10px; color: var(--muted); font-weight: 400; cursor: pointer; }
+    .sidebar > details { border-top: 1px solid var(--faint-line); }
+    .sidebar > details:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+    .sidebar summary { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; list-style: none; cursor: pointer; min-height: 49px; padding: 12px 39px 12px 17px; font-weight: 600; }
+    .sidebar summary::-webkit-details-marker { display: none; }
+    .sidebar summary::after, .record .record-main::before {
+      content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; position: absolute; transform: rotate(45deg);
+    }
+    .sidebar summary::after { right: 20px; top: calc(50% - 5px); transform: rotate(135deg); }
+    .sidebar summary:hover { background: var(--soft); }
+    .sidebar > details:last-child:not([open]) summary { border-radius: inherit; }
+    .sidebar details[open] > summary { color: var(--accent); }
+    .sidebar details[open] > summary::after { transform: rotate(-45deg); top: calc(50% - 1px); }
+    .summary-note, #diagnosticsSummary { font-size: 12px; font-weight: 400; color: var(--muted); }
+    .accounts { list-style: none; margin: 0; padding: 0 16px 7px; }
+    .account-scroll { max-height: 410px; overflow: auto; }
+    .account { padding: 12px 0; border-top: 1px solid var(--faint-line); }
+    .account-top, .account-bottom, .account-actions { display: flex; align-items: center; gap: 6px; }
+    .account-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .account-email { font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 3px; }
+    .account-bottom { justify-content: space-between; flex-wrap: wrap; margin-top: 6px; }
+    .account-actions { gap: 1px; flex-wrap: wrap; }
+    .account-actions button.small { padding-inline: 7px; }
+    .account-eye { display: grid; place-items: center; min-width: 34px; }
+    .account-eye svg { width: 18px; height: 18px; }
+    .account-eye[aria-expanded=true] { color: var(--accent); }
+    .account-eye[aria-disabled=true] { opacity: .55; cursor: wait; }
+
+    label { font-size: 13px; font-weight: 550; }
+    input, textarea { min-width: 0; width: 100%; border-radius: 7px; padding: 8px 10px; border: 1px solid var(--control-border); color: var(--ink); background: var(--surface); }
+    input::placeholder, textarea::placeholder { color: var(--muted); }
+    input[type=checkbox] { width: 17px; height: 17px; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+    textarea { min-height: 106px; font: 13px/1.55 var(--mono); resize: vertical; }
+    .form-field { display: grid; gap: 5px; margin-bottom: 12px; }
+    .form-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 9px; }
+    .connection-lines { display: grid; gap: 9px; }
+    .connection-lines p { margin: 0; }
+    .connection-lines code { display: block; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; color: var(--ink); background: var(--soft); font: 12px/1.6 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+    .model-groups { display: grid; gap: 12px; margin: 13px 0; }
+    .model-group { min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .model-group-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px 0; background: var(--soft); }
+    .model-group-head h3 { margin: 0; font-size: 14px; }
+    .model-group-actions { gap: 2px; padding: 0 3px 3px; background: var(--soft); }
+    .model-choices { max-height: 225px; overflow: auto; }
+    .model-choice { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-top: 1px solid var(--faint-line); cursor: pointer; }
+    .model-choice input { margin-top: 2px; }
+    .model-choice span { min-width: 0; overflow-wrap: anywhere; }
+    .model-choice strong { display: block; font-size: 13px; font-weight: 550; }
+    .model-choice small, .model-empty { display: block; font-size: 12px; color: var(--muted); }
+    .model-empty { padding: 0 10px; }
+
+    .results { --action-width: 57px; --log-grid: minmax(0, 1.13fr) minmax(100px, .66fr) minmax(0, 1fr); }
+    .results-header { padding-block: 20px 19px; }
+    .results-header h2 { font-size: clamp(21px, 1.65vw, 26px); line-height: 1.3; font-weight: 680; }
+    .refresh-button { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); flex: none; }
+    .record-columns, .record-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width); gap: 12px; align-items: center; padding-inline: var(--gutter); }
+    .record-columns { padding-block: 8px; background: var(--soft); border-block: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 550; }
+    .column-titles, .record, .progress-row { display: grid; grid-template-columns: var(--log-grid); gap: 12px; align-items: center; }
+    .column-titles > :first-child { padding-inline-start: 18px; }
+    .column-titles > :nth-child(2), .record-columns > :last-child { text-align: center; }
+    .column-titles > :last-child { text-align: end; }
+    .record-entry + .record-entry { border-top: 1px solid var(--faint-line); }
+    .record-row:has(.record[aria-expanded=true]) { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+    .record-row:hover { background-color: var(--hover); }
+    .record { width: 100%; min-width: 0; min-height: 72px; border: 0; border-radius: 3px; text-align: start; background: transparent; padding: 12px 0; line-height: 1.5; }
+    .record:hover:not(:disabled) { background: transparent; }
+    .record-main { position: relative; min-width: 0; }
+    .record .record-main { padding-inline-start: 18px; }
+    .record .record-main::before { left: 1px; top: .52em; width: 6px; height: 6px; }
+    .record[aria-expanded=true] .record-main::before { border-color: var(--accent); transform: rotate(135deg); }
+    .record-model { font-weight: 650; font-size: 15px; line-height: 1.42; overflow-wrap: anywhere; }
+    .record-meta, .record-time, .record-size, .record-total, .record-rate { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .record-meta { margin-top: 3px; }
+    .record-rate-block { display: flex; flex-direction: column; align-items: center; justify-self: center; gap: 3px; min-width: 0; }
+    .record-rate, .record-total { text-align: center; }
+    .record-rate.measured { color: var(--ink); font-weight: 600; }
+    .record-rate-divider { width: 32px; height: 1px; background: var(--line); }
+    .record-side { display: grid; gap: 4px; min-width: 0; text-align: end; }
+    .record-final { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
+    .record-time { white-space: nowrap; }
+    .record-size { overflow-wrap: anywhere; }
+    .record-replay { color: var(--accent); border-color: var(--accent-border); }
+    .records-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 13px var(--gutter); border-top: 1px solid var(--line); }
+    .retention { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px var(--gutter); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: var(--soft); }
+    .retention p { margin: 0; font-size: 12px; color: var(--muted); }
+    .retention button { flex: none; }
+    #resultsEmpty { display: grid; align-content: center; gap: 3px; min-height: 145px; border-top: 1px solid var(--faint-line); }
+    #resultsEmpty strong { color: var(--ink); font-size: 16px; }
+    .progress-panel { padding: 12px var(--gutter); border-block: 1px solid var(--accent-border); background: var(--accent-soft); }
+    .progress-panel h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; color: var(--accent); font-size: 13px; }
+    .progress-panel h3::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .progress-row { padding: 8px 0; }
+    .progress-row + .progress-row { border-top: 1px solid var(--line); }
+    .progress-phase { color: var(--accent-dark); background: var(--good-bg); }
+    .armed-replay { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 var(--gutter) 14px; padding: 9px 12px; border: 1px solid var(--accent-border); border-radius: 8px; color: var(--accent-dark); background: var(--accent-soft); font-size: 13px; overflow-wrap: anywhere; }
+    .armed-replay button { flex: none; }
+
+    .record-body { background: var(--soft); border-block: 1px solid var(--line); padding: 12px var(--gutter) 16px; }
+    .loading-label { padding: 10px; font-size: 13px; color: var(--muted); }
+    .reader-replay { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 14px; }
+    .replay-options { display: flex; align-items: center; flex: 1 1 265px; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .replay-options > .subtle { margin-inline-end: 5px; font-weight: 600; }
+    .replay-option { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--control-bg); font-size: 13px; font-weight: 450; cursor: pointer; }
+    .replay-option:has(:checked) { color: var(--accent-dark); border-color: var(--accent-border); background: var(--accent-soft); }
+    .replay-option:has(:disabled) { color: var(--muted); background: var(--soft); cursor: default; }
+    #replayDetail { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    #replayDetail:hover:not(:disabled) { background: var(--accent-dark); }
+    .replay-hint { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
+    .record-files { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .record-files > span { margin-inline-end: 4px; }
+    .archive-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+    #archiveDialog { width: min(860px, calc(100% - 28px)); }
+    #archiveDialog .content { min-height: 72px; max-height: 55vh; margin: 12px 0; border-radius: 8px; background: var(--soft); }
+    #archiveDialog .dialog-actions { align-items: center; }
+    #archiveInfo { margin: 0; color: var(--muted); }
+    .tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px 8px 0 0; background: var(--surface); scrollbar-width: thin; }
+    .tab { flex: none; border: 0; border-radius: 0; padding: 9px 12px; font-size: 13px; background: transparent; color: var(--muted); }
+    .tab[aria-selected=true] { color: var(--accent-dark); font-weight: 650; box-shadow: inset 0 -3px var(--accent); }
+    .tab:focus-visible { outline-offset: -4px; }
+    .reader-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 7px 12px; border-inline: 1px solid var(--line); background: var(--soft); }
+    .content { margin: 0; padding: 17px clamp(12px, 1.5vw, 24px); min-height: 135px; max-height: min(62vh, 550px); overflow: auto; border: 1px solid var(--line); border-radius: 0 0 8px 8px; background: var(--surface); font: inherit; font-size: 15px; line-height: 1.8; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .content.json { font: 13px/1.7 var(--mono); }
+    .result-google-error, .result-warning, .diagnostic-note { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 9px; padding: 8px 11px; border-radius: 5px; font-size: 13px; }
+    .result-google-error { background: var(--red-bg); color: var(--red); border-left: 3px solid var(--red-border); font-weight: 600; }
+    .result-warning, .diagnostic-note { background: var(--amber-soft); color: var(--amber); border-left: 3px solid var(--amber-border); }
+    #diagnosticsPanel .panel-head { padding: 0 16px 12px; flex-wrap: wrap; }
+    #diagnosticsList { max-height: min(55vh, 34rem); overflow: auto; }
+    #diagnosticsPages { padding: 10px; gap: 6px; }
+    .diagnostic-row { padding: 11px 16px; border-top: 1px solid var(--faint-line); }
+    .diagnostic-main, .diagnostic-note { overflow-wrap: anywhere; }
+    .diagnostic-actions { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
+    .diagnostic-body { margin-top: 8px; }
+    .diagnostic-original, .region-notice pre { max-height: 250px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 6px; background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); font: 12px/1.55 var(--mono); }
+    .diagnostic-empty { padding: 15px; text-align: center; color: var(--muted); }
+    .region-notice { margin: 0 0 18px; padding: 14px 18px; border: 1px solid var(--amber-border); border-left: 4px solid var(--amber-border); background: var(--amber-soft); border-radius: 9px; }
+    .region-notice h2 { margin: 0; font-size: 17px; }
+    .region-notice p { margin: 6px 0; }
+    .region-notice pre { max-height: 180px; }
+    .region-notice-actions { margin-top: 10px; }
+    .feedback { position: fixed; z-index: 5; inset-inline-end: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(450px, calc(100% - 28px)); padding: 8px 9px 8px 14px; background: var(--accent-soft); color: var(--accent-dark); border: 1px solid var(--accent-border); border-radius: 9px; box-shadow: 0 6px 20px #20201e24; }
+    .feedback span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .feedback button { flex: none; color: var(--ink); }
+    .feedback[data-kind=error] { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
+    dialog { width: min(560px, calc(100% - 28px)); max-height: 90vh; overflow: auto; padding: 22px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 65px #20201e30; }
+    dialog::backdrop { background: #18181666; }
+    dialog h2 { margin: 0 0 7px; font-size: 18px; }
+    dialog p { font-size: 13px; color: var(--muted); }
+    dialog textarea { min-height: 180px; margin: 5px 0 12px; }
+    .dialog-actions { justify-content: flex-end; }
+    .footer { padding-top: 16px; color: var(--muted); text-align: end; font-size: 12px; }
+
+    @media (max-width: 1100px) {
+      .frame { padding-inline: 20px; }
+      .workspace { grid-template-columns: 252px minmax(0, 1fr); gap: 16px; }
+      .topbar { gap: 18px; }
+      .column-titles, .record, .progress-row { gap: 8px; }
+    }
+    @media (max-width: 880px) {
+      .topbar { grid-template: "brand health" auto "metrics metrics" auto / minmax(0, 1fr) auto; gap: 17px 12px; padding-block: 16px; }
+      .brand { grid-area: brand; }
+      .header-actions { grid-area: health; }
+      .overview { grid-area: metrics; }
+      .overview > div:first-child { border: 0; padding-inline-start: 0; }
+      .shell { padding-top: 0; }
+      .workspace { grid-template: "records" auto "settings" auto / minmax(0, 1fr); gap: 18px; }
+      .jump-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding-block: 7px; background: var(--paper); }
+      .jump-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 5px 14px; color: var(--accent-dark); border: 1px solid var(--control-border); border-radius: 7px; text-decoration: none; background: var(--control-bg); font-size: 13px; }
+      .jump-nav a:hover { background: var(--accent-soft); }
+      #recordsArea, #managementArea { scroll-margin-top: 62px; }
+      .region-notice { margin-block: 14px 0; }
+      .footer { text-align: start; }
+    }
+    @media (max-width: 660px) {
+      .frame { padding-inline: 12px; }
+      .brand { gap: 9px; }
+      .mark { flex-basis: 38px; height: 38px; }
+      .mark::before { left: 6px; top: 7px; }
+      .mark::after { left: 15px; top: 11px; }
+      .overview dd { font-size: 19px; }
+      .health { gap: 4px; justify-content: flex-end; }
+      .health button { margin: 0; }
+      button.small, .tab, .replay-option, .jump-nav a { min-height: 42px; }
+      .results { --gutter: 14px; --action-width: 53px; }
+      .results-header { padding-block: 15px; }
+      .record-columns { display: none; }
+      #recordList:not([hidden]) { border-top: 1px solid var(--line); }
+      .record-row { align-items: start; gap: 7px; }
+      .record { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
+      .record .record-rate-block, .record-side { margin-inline-start: 18px; }
+      .record-rate-block { align-self: flex-start; gap: 2px; }
+      .record-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; text-align: start; }
+      .record-final { justify-content: start; }
+      .record-replay { margin-top: 10px; }
+      .progress-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+      .progress-row .record-rate-block { justify-self: start; }
+      .retention { align-items: flex-start; gap: 6px; }
+      .reader-replay { align-items: flex-start; }
+      .replay-options { flex-basis: 100%; }
+      .reader-tools { padding: 6px 9px; }
+      .armed-replay { flex-wrap: wrap; }
+      #recordsArea, #managementArea { scroll-margin-top: 64px; }
+    }
+    @media (max-width: 480px) {
+      .topbar { grid-template: "brand" auto "health" auto "metrics" auto / minmax(0, 1fr); row-gap: 10px; }
+    }
+    @media (forced-colors: active) {
+      .theme-track::before { border: 1px solid ButtonText; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="topbar frame">
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div class="title"><h1>GGGateway</h1><p>本地回放预览版 · 新的 Google 生成不可用</p><p>本地管理 <span id="baseUrl"></span></p></div>
+      </div>
+      <dl class="overview" aria-label="当前状态">
+        <div><dt>当前阶段</dt><dd id="phase">连接中…</dd></div>
+        <div><dt>可用账号</dt><dd id="availableCount">—</dd></div>
+        <div><dt>进行中的请求</dt><dd id="activeCount">—</dd></div>
+      </dl>
+      <div class="header-actions">
+        <button id="themeSwitch" type="button" class="theme-switch" role="switch" aria-label="深色模式" aria-checked="false">
+          <span class="theme-track" aria-hidden="true">
+            <svg class="theme-moon" viewBox="0 0 24 24"><path d="M20.5 13.1a8.3 8.3 0 0 1-9.6-9.6 8.5 8.5 0 1 0 9.6 9.6Z"/></svg>
+            <svg class="theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          </span>
+        </button>
+        <div class="health"><span id="healthDot" class="dot" aria-hidden="true"></span><span id="healthText" role="status">尚未检查</span><button id="healthButton" class="small" type="button">检查服务</button></div>
+      </div>
+    </div>
+  </header>
+  <div class="shell frame">
+    <section id="regionNotice" class="region-notice" role="alert" aria-labelledby="regionNoticeTitle" hidden>
+      <h2 id="regionNoticeTitle">Google 上游调用已在本机暂停</h2>
+      <p id="regionGoogleLabel" class="subtle" hidden></p>
+      <pre id="regionGoogleOriginal" hidden></pre>
+      <p id="regionGoogleMissing" class="subtle" hidden></p>
+      <p id="regionPauseText" class="result-warning"></p>
+      <p>重新导入 Cookie 不会解除这项暂停。点击恢复只清除本地拦截，不会访问 Google；之后新的正常请求才会检验当前代理出口。</p>
+      <div class="button-row region-notice-actions"><button id="resumeRegionCalls" type="button" class="small primary">恢复调用</button></div>
+    </section>
+    <nav class="jump-nav" aria-label="页内导航"><a href="#recordsArea">跳至记录</a><a href="#managementArea">跳至设置</a></nav>
+    <main class="workspace">
+      <section id="recordsArea" class="results panel" aria-labelledby="resultsTitle" tabindex="-1">
+        <div class="panel-head results-header">
+          <div><h2 id="resultsTitle">生成记录</h2><p id="resultsSummary">每页十条 · 最多保存 50 MB</p></div>
+          <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
+        </div>
+        <div id="armedReplay" class="armed-replay" hidden><span id="armedReplayModel" role="status"></span><button id="cancelReplay" type="button" class="small">取消回放</button></div>
+        <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
+        <section id="progressPanel" class="progress-panel" aria-labelledby="progressTitle" hidden>
+          <h3 id="progressTitle">进行中的请求</h3><div id="progressRows"></div>
+        </section>
+        <div id="resultsEmpty" class="empty" hidden><strong>暂无生成记录</strong><span>新记录保存后会自动出现在这里。</span></div>
+        <div id="recordColumns" class="record-columns" aria-hidden="true" hidden>
+          <div class="column-titles"><span>模型 / 时间</span><span>速度 / 用量</span><span>耗时 / 状态</span></div><span>操作</span>
+        </div>
+        <div id="recordList" class="record-list" aria-label="已保存记录" hidden></div>
+        <nav id="resultsPages" class="records-pages" aria-label="生成记录分页" hidden><button id="previousResults" type="button" class="small">上一页</button><span id="resultsPageLabel" class="subtle"></span><button id="nextResults" type="button" class="small">下一页</button></nav>
+        <div class="retention"><p>最近 100 条生成记录按时间一直保留。旧记录从跌出最近 100 条时起再保留 24 小时，期间仍可查看。生成记录和上游诊断共用 50 MB，空间不足时先删最旧记录。手动清空会立即隐藏记录，24 小时后删除。</p><button id="clearResults" type="button" class="small quiet danger">清空记录</button></div>
+      </section>
+      <aside class="sidebar" id="managementArea" aria-labelledby="managementTitle" tabindex="-1">
+        <div class="panel-head sidebar-heading"><h2 id="managementTitle">管理设置</h2><button id="statusButton" class="small quiet" type="button">刷新状态</button></div>
+        <label class="system-theme-option"><input id="followSystemTheme" type="checkbox" checked>跟随系统外观</label>
+        <p id="statusError" class="inline-error panel-body" role="alert" hidden></p>
+        <details id="accountListPanel" class="panel" open>
+          <summary>账号列表 <span id="accountSummary" class="summary-note">等待状态</span></summary>
+          <ul id="accounts" class="accounts account-scroll"></ul><div id="accountsEmpty" class="empty" hidden>还没有账号，可在下方导入。</div>
+        </details>
+        <details class="panel" id="connectionPanel"><summary>连接酒馆</summary><div class="panel-body connection-lines">
+          <div><span class="subtle">接口地址</span><code id="connectionUrl"></code></div>
+          <p id="connectionKeyStatus" class="subtle" role="status" hidden></p>
+          <div id="connectionInfo" hidden><span class="subtle">API Key</span><code id="connectionKey"></code></div>
+          <div id="connectionActions" class="button-row">
+            <button id="copyUrl" type="button" class="small">复制地址</button>
+            <button id="showConnection" type="button" class="small">显示密钥</button>
+            <button id="copyKey" type="button" class="small" hidden>复制密钥</button>
+            <button id="hideConnection" type="button" class="small quiet" hidden>隐藏</button>
+            <button id="editConnectionKey" type="button" class="small">设置密钥</button>
+          </div>
+          <form id="connectionKeyForm" autocomplete="off" hidden>
+            <div class="form-field">
+              <label for="connectionKeyInput">新 API Key</label>
+              <input id="connectionKeyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="connectionKeyHint">
+              <span id="connectionKeyHint" class="subtle">留空时，GGGateway 不校验 API Key，酒馆可任填。</span>
+            </div>
+            <div class="button-row">
+              <button id="saveConnectionKey" type="button" class="small primary">留空并保存</button>
+              <button id="cancelConnectionKey" type="button" class="small quiet">取消</button>
+            </div>
+          </form>
+          <p id="connectionError" class="inline-error" role="alert" hidden></p>
+          <form id="replayPortForm" autocomplete="off">
+            <div class="form-field">
+              <label for="replayPortInput">精确取回扩展的酒馆端口</label>
+              <input id="replayPortInput" type="number" inputmode="numeric" min="1" max="65535" step="1" aria-describedby="replayPortHint" disabled>
+              <span id="replayPortHint" class="subtle">仅本机 HTTP 酒馆的精确取回扩展需要。填酒馆地址里的端口，留空关闭扩展访问。</span>
+            </div>
+            <button id="saveReplayPort" type="submit" class="small" disabled>保存酒馆端口</button>
+            <p id="replayPortError" class="inline-error" role="alert" hidden></p>
+          </form>
+        </div></details>
+        <details class="panel" id="importPanel"><summary>导入账号</summary><form id="importForm" class="panel-body" autocomplete="off">
+          <div class="form-row"><div class="form-field"><label for="accountLabel">账号名称</label><input id="accountLabel" maxlength="80" placeholder="例如：日常使用" value="账号" required></div><div class="form-field"><label for="authUser">账号序号</label><input id="authUser" type="number" min="0" max="2147483647" step="1" value="0" required></div></div>
+          <div class="form-field"><label for="cookieText">Cookie</label><textarea id="cookieText" autocomplete="off" spellcheck="false" placeholder="粘贴 Cookie 文本、JSON，或含 Cookie 的 HTTP 请求头" required></textarea><span class="subtle">提交结束后清空此输入框。</span></div>
+          <button id="importButton" type="submit" class="primary full">导入并读取账号信息</button><p id="importError" class="inline-error" role="alert" hidden></p>
+        </form></details>
+        <details id="modelsPanel" class="panel"><summary>模型管理</summary><div class="panel-body">
+          <p id="modelSummary" class="subtle">展开后读取模型目录</p>
+          <p class="subtle">假流式等完整生成后再送出，直连流式随收到的内容逐段送出。选择后保存，再到酒馆刷新模型列表。</p>
+          <button id="modelsRefresh" type="button" class="small">刷新目录</button>
+          <p id="modelsSource" class="subtle" hidden></p><p id="modelsError" class="inline-error" role="alert" hidden></p>
+          <div class="model-groups">
+            <section class="model-group" aria-labelledby="fakeModelsTitle">
+              <div class="model-group-head"><h3 id="fakeModelsTitle">假流式</h3><span id="fakeModelsCount" class="pill" aria-live="polite">—</span></div>
+              <div class="button-row model-group-actions"><button id="fakeModelsAll" type="button" class="small quiet" aria-label="全选假流式模型" disabled>全选</button><button id="fakeModelsNone" type="button" class="small quiet" aria-label="全不选假流式模型" disabled>全不选</button></div>
+              <div id="fakeModelsChoices" class="model-choices"></div>
+            </section>
+            <section class="model-group" aria-labelledby="liveModelsTitle">
+              <div class="model-group-head"><h3 id="liveModelsTitle">直连流式</h3><span id="liveModelsCount" class="pill" aria-live="polite">—</span></div>
+              <div class="button-row model-group-actions"><button id="liveModelsAll" type="button" class="small quiet" aria-label="全选直连流式模型" disabled>全选</button><button id="liveModelsNone" type="button" class="small quiet" aria-label="全不选直连流式模型" disabled>全不选</button></div>
+              <div id="liveModelsChoices" class="model-choices"></div>
+            </section>
+          </div>
+          <button id="modelsSave" type="button" class="primary full" disabled>保存模型选择</button>
+        </div></details>
+        <details id="diagnosticsPanel" class="panel"><summary>Google 上游诊断 <span id="diagnosticsSummary" class="subtle"></span></summary>
+          <div class="panel-head"><span class="subtle">保存模型目录、套餐查询的安全响应；账号页只留安全错误字段，Cookie 轮换只留状态。请求正文、认证头和认证页面内容不保存。</span><button id="diagnosticsRefresh" type="button" class="small">刷新诊断</button></div>
+          <p id="diagnosticsError" class="inline-error panel-body" role="alert" hidden></p>
+          <div id="diagnosticsList" class="record-list" aria-label="上游诊断记录"></div>
+          <nav id="diagnosticsPages" class="records-pages" aria-label="上游诊断分页" hidden><button id="previousDiagnostics" type="button" class="small">上一页</button><span id="diagnosticsPageLabel" class="subtle"></span><button id="nextDiagnostics" type="button" class="small">下一页</button></nav>
+        </details>
+      </aside>
+    </main>
+    <footer class="footer"><span id="statusTime">状态尚未更新</span> · 页面可见时实时更新请求和记录 · <a href="https://github.com/miao339/GGGateway-Windows/tree/v0.1.0-preview.1" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">本测试版源代码（AGPLv3）</a></footer>
+  </div>
+  <div id="feedbackAnnouncement" class="sr-only" role="status" aria-atomic="true"></div>
+  <div id="feedback" class="feedback" hidden><span id="feedbackMessage"></span><button id="feedbackClose" type="button" class="small quiet" aria-label="关闭提示">关闭</button></div>
+  <dialog id="copyFallback" aria-labelledby="copyFallbackTitle"><h2 id="copyFallbackTitle">已选中内容</h2><p>浏览器未允许自动复制。按 Ctrl+C，或使用系统的复制操作。</p><textarea id="fallbackText" readonly spellcheck="false" aria-label="待复制内容"></textarea><div class="dialog-actions"><button id="closeFallback" type="button">关闭</button></div></dialog>
+  <dialog id="googleErrorDialog" aria-labelledby="googleErrorTitle"><h2 id="googleErrorTitle">Google 上游错误</h2><pre id="googleErrorOriginal" class="result-google-error" role="alert"></pre><p id="googleErrorSupplement" class="result-warning"></p><div class="dialog-actions"><button id="closeGoogleError" type="button">关闭</button></div></dialog>
+  <dialog id="archiveDialog" aria-labelledby="archiveTitle" aria-describedby="archiveInfo">
+    <div class="archive-heading"><div><h2 id="archiveTitle"></h2><p id="archiveInfo"></p></div><button id="closeArchive" type="button" class="small" autofocus>关闭</button></div>
+    <p id="archiveStatus" class="subtle" role="status"></p>
+    <pre id="archiveContent" class="content json" tabindex="0" aria-labelledby="archiveTitle" hidden></pre>
+    <div class="dialog-actions">
+      <button id="retryArchive" type="button" class="small" hidden>重试</button>
+      <button id="archiveReplay" type="button" class="small" hidden>回放整条消息</button>
+      <button id="copyArchive" type="button" class="small" disabled>复制 JSON</button>
+      <button id="saveArchive" type="button" class="small" disabled>保存 JSON</button>
+    </div>
+  </dialog>
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    const state = { detail: null, selectedId: null, view: 'text', rows: [], page: 1, totalPages: 1, totalRecords: 0, clearBusy: false, replayBusy: false, replayRevision: 0, regionRevision: 0, statusTimer: null, statusRequest: null, statusBusy: false, listBusy: false, automaticResults: null, recordsVersion: null, diagnosticsVersion: null, diagnosticsPage: 1, diagnosticsTotalPages: 1, diagnosticsBusy: false, automaticDiagnostics: null, importBusy: false, detailSequence: 0, accountFingerprint: null, refreshing: new Set(), regionResumeBusy: false };
+    const viewNames = { text: '正文', thought: '原生思考', tools: '工具原生 JSON', native: '原始响应', export: '完整 JSON' };
+    const statusNames = { complete: '完整', completed: '完整', success: '完成', succeeded: '完成', partial: '残片', incomplete: '未完成', failed: '失败', error: '失败', cancelled: '已取消', canceled: '已取消', running: '进行中', pending: '等待中', interrupted: '已中断' };
+    const phaseNames = { candidate: '运行中', ready: '就绪', running: '运行中', starting: '启动中', stopped: '已停止', offline: '离线', generation: '普通生成与调度' };
+    let feedbackTimer;
+    function hideMessage() {
+      clearTimeout(feedbackTimer); $('feedback').hidden = true;
+      $('feedbackMessage').textContent = ''; $('feedbackAnnouncement').textContent = '';
+    }
+    $('closeGoogleError').addEventListener('click', () => $('googleErrorDialog').close());
+    function showGoogleError(error, supplement) {
+      const pieces = [];
+      if (Number.isInteger(error?.httpStatus)) pieces.push('HTTP ' + error.httpStatus);
+      if (typeof error?.status === 'string' && error.status) pieces.push(error.status);
+      const title = error?.source === 'previous' ? 'Google 原始错误（触发本地暂停的上次请求）' : 'Google 原始错误';
+      const original = [error?.message, error?.redirectTarget && '跳转目标（已省略参数） ' + error.redirectTarget].filter(Boolean);
+      $('googleErrorOriginal').textContent = [title + (pieces.length ? ' · ' + pieces.join(' · ') : ''), ...original].join('\n');
+      $('googleErrorSupplement').textContent = String(supplement || '');
+      $('googleErrorDialog').showModal();
+    }
+    function renderRegionPause(status) {
+      const paused = status?.regionPaused === true && typeof status.regionPause === 'string' && status.regionPause.length > 0;
+      $('regionNotice').hidden = !paused;
+      if (!paused) return;
+      $('regionPauseText').textContent = '本地说明：网关保留了之前的地区暂停，后续生成和模型目录查询会被本地拦截。';
+      const error = status.regionGoogleError;
+      const pieces = [];
+      if (Number.isInteger(error?.httpStatus)) pieces.push('HTTP ' + error.httpStatus);
+      if (typeof error?.status === 'string' && error.status) pieces.push(error.status);
+      if (error && (pieces.length || error.message || error.redirectTarget)) {
+        $('regionGoogleLabel').textContent = 'Google 原始错误字段（触发暂停的上次请求）' + (pieces.length ? ' · ' + pieces.join(' · ') : '');
+        $('regionGoogleOriginal').textContent = [error.message, error.redirectTarget].filter(Boolean).join('\n');
+        $('regionGoogleLabel').hidden = false; $('regionGoogleOriginal').hidden = false; $('regionGoogleMissing').hidden = true;
+      } else {
+        $('regionGoogleLabel').hidden = true; $('regionGoogleOriginal').hidden = true;
+        $('regionGoogleMissing').textContent = '当前暂停状态没有保存 Google 原始错误字段，无法从这条旧提示判断当时 Google 返回了什么。';
+        $('regionGoogleMissing').hidden = false;
+      }
+      $('resumeRegionCalls').disabled = state.regionResumeBusy || Number(status.active) > 0;
+      $('resumeRegionCalls').textContent = state.regionResumeBusy ? '恢复中…' : '恢复调用';
+    }
+    function showMessage(message, kind = 'info') {
+      clearTimeout(feedbackTimer); $('feedbackMessage').textContent = message;
+      $('feedback').dataset.kind = kind; $('feedback').hidden = false;
+      $('feedbackAnnouncement').textContent = message;
+      feedbackTimer = setTimeout(hideMessage, kind === 'error' ? 9000 : 4200);
+    }
+    $('feedbackClose').addEventListener('click', hideMessage);
+    function errorAt(id, message = '') { $(id).textContent = message; $(id).hidden = !message; }
+    function node(tag, className, text) { const item = document.createElement(tag); if (className) item.className = className; if (text !== undefined) item.textContent = String(text); return item; }
+    function count(value) { return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value).toLocaleString('zh-CN') : '—'; }
+    function dateLabel(value) { if (value == null) return '时间未知'; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '时间未知' : parsed.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); }
+    function statusLabel(row) { return row.complete ? '完整' : (statusNames[row.status] || (row.status ? String(row.status) : '状态未知')); }
+    async function api(path, options = {}) {
+      const response = await fetch(path, { method: options.method || 'GET', credentials: 'same-origin', cache: 'no-store', signal: options.signal, headers: { 'X-GGW-Management': '1', 'Accept': 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }) });
+      let payload;
+      try { payload = await response.json(); } catch (_) { throw new Error(response.ok ? '服务返回的数据无法读取。' : '请求失败（HTTP ' + response.status + '）。'); }
+      if (!response.ok || payload?.error) { const failure = new Error(payload?.error?.message || '请求失败（HTTP ' + response.status + '）。'); failure.googleError = payload?.error?.googleError || null; throw failure; }
+      return payload;
+    }
+    // account-management:start
+    const accountUi = { accounts: [], emails: new Map(), pending: new Map(), deleting: new Set(), changing: new Set(), epoch: 0, revision: 0 };
+    function accountActionBusy(id) {
+      return state.refreshing.has(id) || accountUi.deleting.has(id) || accountUi.changing.has(id) || Boolean(accountUi.accounts.find((item) => item.id === id)?.editing);
+    }
+    function accountEmailIcon(visible) {
+      const namespace = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(namespace, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');
+      svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2'); svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+      const path = document.createElementNS(namespace, 'path');
+      path.setAttribute('d', visible
+        ? 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z'
+        : 'M3 3l18 18 M10.6 10.6a2 2 0 0 0 2.8 2.8 M9.9 5.2C10.6 5.1 11.3 5 12 5c6.4 0 10 7 10 7a16 16 0 0 1-2.7 3.5 M15.3 18.3A9.7 9.7 0 0 1 12 19c-6.4 0-10-7-10-7a17 17 0 0 1 4.1-4.7');
+      svg.append(path);
+      return svg;
+    }
+    function renderAccounts(accounts) {
+      accountUi.accounts = accounts; const ids = new Set(accounts.map((account) => account.id));
+      for (const id of accountUi.emails.keys()) if (!ids.has(id)) accountUi.emails.delete(id);
+      const focusedEmailId = document.activeElement?.dataset?.emailAccountId;
+      const focusedToggleId = document.activeElement?.dataset?.toggleAccountId;
+      const list = $('accounts'); list.replaceChildren(); $('accountsEmpty').hidden = accounts.length !== 0;
+      for (const account of accounts) {
+        const item = node('li', 'account'); const top = node('div', 'account-top');
+        const identity = node('div', 'account-name'); identity.append(node('span', '', account.label || '账号'));
+        const emailVisible = accountUi.emails.has(account.id);
+        if (emailVisible) identity.append(node('div', 'account-email', accountUi.emails.get(account.id) || '未记录邮箱'));
+        const eye = node('button', 'small quiet account-eye'); eye.type = 'button'; eye.dataset.emailAccountId = account.id;
+        eye.title = emailVisible ? '隐藏账号邮箱' : '查看账号邮箱';
+        eye.setAttribute('aria-label', eye.title); eye.setAttribute('aria-expanded', String(emailVisible)); eye.setAttribute('aria-disabled', String(accountUi.pending.has(account.id)));
+        eye.append(accountEmailIcon(emailVisible));
+        eye.addEventListener('click', () => toggleAccountEmail(account.id));
+        const tier = account.tier || '资格未知';
+        const tierName = tier.trim().toLowerCase();
+        top.append(identity, eye, node('span', ['free', 'pro', 'ultra'].includes(tierName) ? 'pill tier-' + tierName : 'pill', tier));
+        const status = account.editing ? '编辑中' : !account.enabled ? '已停用' : account.loginRequired ? '需要重新登录' : account.expired == null ? '未就绪' : account.expired ? '材料已过期' : account.available ? '可用' : '暂不可用';
+        const bottom = node('div', 'account-bottom');
+        const label = node('span', status === '可用' ? 'pill status-ready' : 'pill', status);
+        const busy = accountActionBusy(account.id); const actions = node('div', 'account-actions');
+        const refresh = node('button', 'small quiet', state.refreshing.has(account.id) ? '刷新中…' : '刷新账号'); refresh.type = 'button'; refresh.disabled = busy;
+        const toggle = node('button', 'small quiet', accountUi.changing.has(account.id) ? '保存中…' : (account.enabled ? '停用' : '启用'));
+        toggle.type = 'button'; toggle.dataset.toggleAccountId = account.id; toggle.setAttribute('aria-disabled', String(busy));
+        toggle.setAttribute('aria-label', (account.enabled ? '停用' : '启用') + '账号 ' + (account.label || '账号'));
+        const remove = node('button', 'small quiet account-delete', accountUi.deleting.has(account.id) ? '删除中…' : '删除'); remove.type = 'button'; remove.setAttribute('aria-label', '删除账号 ' + (account.label || '账号')); remove.disabled = busy;
+        refresh.addEventListener('click', () => refreshAccount(account.id)); toggle.addEventListener('click', () => setAccountEnabled(account.id, !account.enabled)); remove.addEventListener('click', () => deleteAccount(account.id));
+        actions.append(refresh, toggle, remove); bottom.append(label, actions); item.append(top, bottom); list.append(item);
+        if (account.id === focusedEmailId) eye.focus({ preventScroll: true });
+        if (account.id === focusedToggleId) toggle.focus({ preventScroll: true });
+      }
+    }
+    async function toggleAccountEmail(id) {
+      if (accountUi.emails.has(id)) { accountUi.emails.delete(id); renderAccounts(accountUi.accounts); return; }
+      if (accountUi.pending.has(id)) return; const controller = new AbortController(); const epoch = accountUi.epoch; accountUi.pending.set(id, controller); renderAccounts(accountUi.accounts);
+      try { const payload = await api('/__ggw/accounts/' + encodeURIComponent(id) + '/email', { signal: controller.signal });
+        if (epoch === accountUi.epoch && !document.hidden && accountUi.accounts.some((account) => account.id === id)) { if (typeof payload.email !== 'string') throw new Error('邮箱信息无法读取。'); accountUi.emails.set(id, payload.email); }
+      } catch (error) { if (epoch === accountUi.epoch && error.name !== 'AbortError') showMessage(error.message, 'error'); }
+      finally { if (accountUi.pending.get(id) === controller) accountUi.pending.delete(id); renderAccounts(accountUi.accounts); }
+    }
+    function hideAccountEmails() { accountUi.epoch++; accountUi.emails.clear(); for (const request of accountUi.pending.values()) request.abort(); accountUi.pending.clear(); renderAccounts(accountUi.accounts); }
+    async function setAccountEnabled(id, enabled) {
+      if (accountActionBusy(id) || !accountUi.accounts.some((account) => account.id === id && account.enabled !== enabled)) return;
+      accountUi.changing.add(id); renderAccounts(accountUi.accounts);
+      try {
+        const result = await api('/__ggw/accounts/' + encodeURIComponent(id) + '/enabled', { method: 'POST', body: { enabled } });
+        accountUi.revision++; state.accountFingerprint = null;
+        accountUi.accounts = accountUi.accounts.map((account) => account.id === id ? { ...account, enabled, available: Boolean(result.available) } : account);
+        showMessage(enabled ? '账号已启用。' : '账号已停用，登录凭证已保留。');
+      } catch (error) { showMessage(error.message, 'error'); }
+      finally { accountUi.changing.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
+    }
+    async function deleteAccount(id) {
+      if (accountActionBusy(id) || !confirm('删除这个账号及本地登录材料？此操作无法恢复，生成记录会保留。')) return;
+      accountUi.deleting.add(id); accountUi.emails.delete(id); accountUi.pending.get(id)?.abort(); renderAccounts(accountUi.accounts);
+      try { await api('/__ggw/accounts/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} }); state.accountFingerprint = null; accountUi.accounts = accountUi.accounts.filter((account) => account.id !== id); showMessage('账号已删除，生成记录已保留。'); }
+      catch (error) { showMessage(error.message, 'error'); }
+      finally { accountUi.deleting.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
+    }
+    $('accountListPanel').addEventListener('toggle', () => { if (!$('accountListPanel').open) hideAccountEmails(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) hideAccountEmails(); });
+    window.addEventListener('pagehide', hideAccountEmails);
+    // account-management:end
+    // model-management:start
+    const modelUi = { loaded: false, busy: false, saving: false };
+    const modelGroups = ['fakeModels', 'liveModels'];
+    function modelInputs(group) { return [...$(group + 'Choices').querySelectorAll('input[type=checkbox]')]; }
+    function modelControls() {
+      const busy = modelUi.busy || modelUi.saving;
+      $('modelsRefresh').disabled = busy; $('modelsSave').disabled = busy || !modelUi.loaded;
+      for (const group of modelGroups) {
+        const inputs = modelInputs(group);
+        $(group + 'All').disabled = $(group + 'None').disabled = busy || !inputs.length;
+        for (const input of inputs) input.disabled = busy;
+      }
+    }
+    function updateModelSummary() {
+      let selected = 0; let total = 0;
+      for (const group of modelGroups) {
+        const inputs = modelInputs(group); const checked = inputs.filter((input) => input.checked).length;
+        $(group + 'Count').textContent = checked + ' / ' + inputs.length;
+        total += inputs.length; selected += checked;
+      }
+      $('modelSummary').textContent = '已选 ' + selected + ' / ' + total + ' 个模型';
+    }
+    function renderModelChoices(payload) {
+      if (!Array.isArray(payload.models) || payload.models.some((item) => typeof item?.id !== 'string' || typeof item.baseId !== 'string' || typeof item.fakeStream !== 'boolean'))
+        throw new Error('模型目录数据不完整。');
+      for (const group of modelGroups) $(group + 'Choices').replaceChildren();
+      for (const model of payload.models) {
+        const label = node('label', 'model-choice'); const input = node('input'); input.type = 'checkbox'; input.value = model.id; input.checked = Boolean(model.selected); input.addEventListener('change', updateModelSummary);
+        const title = node('span'); const name = node('strong', '', model.baseId); name.title = model.id; title.append(name);
+        if (!model.available) title.append(node('small', '', model.minimumTier ? '需要 ' + model.minimumTier + ' 账号' : '当前账号暂不可用'));
+        label.append(input, title); $(modelGroups[model.fakeStream ? 0 : 1] + 'Choices').append(label);
+      }
+      for (const group of modelGroups) if (!modelInputs(group).length)
+        $(group + 'Choices').append(node('p', 'subtle model-empty', '暂无模型'));
+      modelUi.loaded = true; $('modelsSource').hidden = !payload.usesDefaults; $('modelsSource').textContent = payload.usesDefaults ? '尚未加载账号模型目录，当前为 GG 内置目录；可用资格以账号刷新结果为准。' : ''; updateModelSummary(); modelControls();
+    }
+    async function refreshModels() {
+      if (modelUi.busy || modelUi.saving) return; modelUi.busy = true; modelControls(); errorAt('modelsError');
+      try { renderModelChoices(await api('/__ggw/models')); } catch (error) { errorAt('modelsError', error.message); }
+      finally { modelUi.busy = false; modelControls(); }
+    }
+    async function saveModels() {
+      if (modelUi.busy || modelUi.saving || !modelUi.loaded) return;
+      const selected = modelGroups.flatMap(modelInputs).filter((input) => input.checked).map((input) => input.value);
+      modelUi.saving = true; modelControls(); errorAt('modelsError');
+      try { await api('/__ggw/models', { method: 'POST', body: { selected } }); showMessage('模型选择已保存，请到酒馆刷新模型列表。'); }
+      catch (error) { errorAt('modelsError', error.message); } finally { modelUi.saving = false; modelControls(); }
+    }
+    $('modelsPanel').addEventListener('toggle', () => { if ($('modelsPanel').open && !modelUi.loaded) refreshModels(); });
+    $('modelsRefresh').addEventListener('click', refreshModels); $('modelsSave').addEventListener('click', saveModels);
+    function checkModelGroup(group, checked) {
+      if (modelUi.busy || modelUi.saving || !modelUi.loaded) return;
+      for (const input of modelInputs(group)) input.checked = checked;
+      updateModelSummary();
+    }
+    for (const group of modelGroups) {
+      $(group + 'All').addEventListener('click', () => checkModelGroup(group, true));
+      $(group + 'None').addEventListener('click', () => checkModelGroup(group, false));
+    }
+    // model-management:end
+    function scheduleStatus() { clearTimeout(state.statusTimer); if (!document.hidden) state.statusTimer = setTimeout(refreshStatus, 5000); }
+    async function refreshStatus() {
+      if (document.hidden || state.statusBusy) return;
+      const replayRevision = state.replayBusy ? null : state.replayRevision;
+      const regionRevision = state.regionRevision;
+      const replayPortRevision = replayPortUi.revision;
+      const accountRevision = accountUi.revision;
+      state.statusBusy = true; $('statusButton').disabled = true; state.statusRequest = new AbortController();
+      const controller = state.statusRequest; const timeout = setTimeout(() => controller.abort(), 10000);
+      try {
+        const status = await api('/__ggw/status', { signal: controller.signal });
+        if (!Array.isArray(status.accounts)) throw new Error('账号状态数据不完整。');
+        if (replayRevision === state.replayRevision) renderReplayStatus(status.replay);
+        if (regionRevision === state.regionRevision) renderRegionPause(status);
+        $('phase').textContent = phaseNames[String(status.phase || '').toLowerCase()] || status.phase || '状态未知';
+        renderConnectionAddress(status.baseUrl);
+        renderReplayPort(status.replayTavernPort, replayPortRevision);
+        if (!liveProgress.online) $('activeCount').textContent = count(status.active);
+        void refreshRecordsForVersion(status.recordsVersion);
+        void refreshDiagnosticsForVersion(status.diagnosticsVersion);
+        if (accountRevision === accountUi.revision) {
+          $('availableCount').textContent = count(status.accounts.filter((a) => a.available && a.expired === false && !a.editing && a.enabled).length);
+          $('accountSummary').textContent = status.accounts.length + ' 个账号' + (status.proxyUrl ? ' · 已配置代理' : '');
+          const fingerprint = JSON.stringify(status.accounts) + JSON.stringify([...state.refreshing]);
+          if (fingerprint !== state.accountFingerprint) { renderAccounts(status.accounts); state.accountFingerprint = fingerprint; }
+        }
+        errorAt('statusError');
+        $('statusTime').textContent = '状态更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      } catch (error) { if (!document.hidden) { errorAt('statusError', error.name === 'AbortError' ? '状态读取超时，稍后自动重试。' : error.message); $('statusTime').textContent = '状态未更新'; } }
+      finally { clearTimeout(timeout); state.statusBusy = false; state.statusRequest = null; $('statusButton').disabled = false; scheduleStatus(); }
+    }
+    async function refreshAccount(id) {
+      if (accountActionBusy(id)) return; state.refreshing.add(id); renderAccounts(accountUi.accounts);
+      try { await api('/__ggw/accounts/' + encodeURIComponent(id) + '/refresh', { method: 'POST', body: {} }); showMessage('账号信息已刷新。'); }
+      catch (error) { if (error.googleError) showGoogleError(error.googleError, error.message); else showMessage(error.message, 'error'); }
+      finally { state.refreshing.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
+    }
+    const liveProgress = { request: null, retry: null, clock: null, online: false, rows: [] };
+    function displayModel(raw, fallback = '模型未知') {
+      const name = typeof raw === 'string' ? raw.trim().replace(/^models\//, '').replace(/^(假流式-)?pg-/, '$1') : '';
+      return name || fallback;
+    }
+    function updateProgressClocks() {
+      const now = Date.now();
+      for (const clock of $('progressRows').querySelectorAll('[data-progress-start]'))
+        clock.textContent = '已用 ' + durationLabel(Math.max(0, now - Number(clock.dataset.progressStart)));
+    }
+    function renderProgress(requests) {
+      liveProgress.rows = requests;
+      const saved = new Set(state.rows.map((row) => String(row.id)));
+      const rows = requests.filter((request) => !saved.has(String(request.id)));
+      $('progressPanel').hidden = rows.length === 0;
+      $('progressRows').replaceChildren(...rows.map((request) => {
+        const row = node('div', 'progress-row'); const name = node('div', 'record-main');
+        const start = numberAtLeastZero(request.startedAt);
+        const first = numberAtLeastZero(request.firstOutputMs);
+        name.append(node('div', 'record-model', displayModel(request.model)));
+        name.append(node('div', 'record-meta', first === null ? '' : '首字 ' + durationLabel(first)));
+        const status = request.phase === 'saving' ? '保存中' : request.phase === 'generating' ? '生成中' : '等待首字';
+        const time = node('span', 'record-time');
+        const finished = numberAtLeastZero(request.durationMs);
+        if (finished !== null) time.textContent = '耗时 ' + durationLabel(finished);
+        else if (start !== null) time.dataset.progressStart = String(start);
+        const end = node('span', 'record-final');
+        const thought = thinkingLabel(request, false);
+        if (thought) end.append(node('span', 'subtle progress-thinking', thought));
+        end.append(time, node('span', 'pill progress-phase', status));
+        row.append(name, rateIndicator(request), end); return row;
+      }));
+      updateProgressClocks();
+      if (!rows.length) { clearInterval(liveProgress.clock); liveProgress.clock = null; }
+      else if (liveProgress.clock === null) liveProgress.clock = setInterval(updateProgressClocks, 1000);
+    }
+    async function watchProgress() {
+      if (document.hidden || liveProgress.request) return;
+      clearTimeout(liveProgress.retry);
+      const controller = new AbortController(); liveProgress.request = controller;
+      let cursor = null;
+      try {
+        while (!controller.signal.aborted && !document.hidden) {
+          const url = '/__ggw/progress' + (cursor === null ? '' : '?after=' + encodeURIComponent(cursor));
+          const timeout = setTimeout(() => controller.abort(), 22000);
+          let reply;
+          try { reply = await api(url, { signal: controller.signal }); } finally { clearTimeout(timeout); }
+          if (controller.signal.aborted || document.hidden) return;
+          if (typeof reply?.cursor !== 'string' || !Array.isArray(reply.requests)) throw new Error('进度数据不完整。');
+          liveProgress.online = true; $('activeCount').textContent = count(reply.active);
+          await refreshRecordsForVersion(reply.recordsVersion);
+          if (controller.signal.aborted || document.hidden) return;
+          if (reply.cursor !== cursor) renderProgress(reply.requests);
+          cursor = reply.cursor;
+        }
+      } catch (_) {
+        if (!controller.signal.aborted) renderProgress([]);
+      } finally {
+        if (liveProgress.request === controller) {
+          liveProgress.request = null; liveProgress.online = false; renderProgress([]);
+          if (!document.hidden) liveProgress.retry = setTimeout(watchProgress, 1500);
+        }
+      }
+    }
+    function stopProgress() {
+      clearTimeout(liveProgress.retry);
+      liveProgress.request?.abort(); liveProgress.request = null; liveProgress.online = false;
+      renderProgress([]);
+    }
+    const replayKinds = ['text', 'thought', 'tools'];
+    function selectedReplayKinds() {
+      return replayKinds.filter((kind) => {
+        const input = $('replay-' + kind);
+        return input?.checked && !input.disabled;
+      });
+    }
+    function updateReplayButton() {
+      const button = $('replayDetail');
+      if (button) button.disabled = state.replayBusy || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
+      $('archiveReplay').disabled = state.replayBusy;
+    }
+    function recordReader(recordId) {
+      const body = node('div', 'record-body');
+      body.id = 'record-detail-' + recordId;
+      const loading = node('div', 'loading-label', '正在读取记录…'); loading.id = 'readerLoading'; loading.setAttribute('role', 'status');
+      const error = node('p', 'inline-error panel-body'); error.id = 'detailError'; error.setAttribute('role', 'alert'); error.hidden = true;
+      const detail = node('div'); detail.id = 'readerDetail'; detail.hidden = true;
+      const googleError = node('pre', 'result-google-error'); googleError.id = 'resultGoogleError'; googleError.hidden = true;
+      const warning = node('p', 'result-warning'); warning.id = 'resultWarning'; warning.hidden = true;
+      const tabs = node('div', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '查看消息内容');
+      for (const view of replayKinds) {
+        const tab = node('button', 'tab', viewNames[view]); tab.id = 'tab-' + view; tab.type = 'button'; tab.dataset.view = view;
+        tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', 'resultContent'); bindViewTab(tab); tabs.append(tab);
+      }
+      const tools = node('div', 'reader-tools'); const summary = node('span', 'subtle'); summary.id = 'viewSummary'; const actions = node('div', 'button-row');
+      for (const [id, label, action] of [['copyView', '复制', 'copy'], ['saveView', '保存文件', 'save']]) { const button = node('button', 'small', label); button.id = id; button.type = 'button'; button.addEventListener('click', () => outputView(action)); actions.append(button); }
+      const replayRow = node('div', 'reader-replay');
+      const options = node('div', 'replay-options'); options.setAttribute('role', 'group'); options.setAttribute('aria-label', '回放内容');
+      options.append(node('span', 'subtle', '回放内容'));
+      for (const kind of replayKinds) {
+        const label = node('label', 'replay-option');
+        const input = node('input'); input.type = 'checkbox'; input.id = 'replay-' + kind; input.disabled = true;
+        input.addEventListener('change', updateReplayButton);
+        label.append(input, node('span', '', viewNames[kind])); options.append(label);
+      }
+      const replay = node('button', 'small', '回放选中'); replay.id = 'replayDetail'; replay.type = 'button'; replay.disabled = true;
+      replay.addEventListener('click', () => {
+        const detail = state.detail;
+        if (!replay.isConnected || !detail?.complete || !detail.replayable || state.selectedId !== recordId || String(detail.id) !== recordId) return;
+        const kinds = selectedReplayKinds();
+        if (kinds.length) return armReplay(recordId, detail.model, replay, kinds);
+      });
+      replayRow.append(options, replay);
+      tools.append(summary, actions); const content = node('pre', 'content'); content.id = 'resultContent'; content.setAttribute('role', 'tabpanel'); content.tabIndex = 0; const hint = node('p', 'replay-hint'); hint.id = 'replayHint';
+      replay.setAttribute('aria-describedby', 'replayHint');
+      const files = node('div', 'record-files'); files.setAttribute('role', 'group'); files.setAttribute('aria-label', '记录文件');
+      files.append(node('span', 'subtle', '记录文件'));
+      for (const view of ['native', 'export']) {
+        const button = node('button', 'small', viewNames[view]); button.type = 'button';
+        button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', 'archiveDialog');
+        button.addEventListener('click', () => {
+          if (state.detail && String(state.detail.id) === recordId) return openArchive(state.detail, view);
+        });
+        files.append(button);
+      }
+      detail.append(googleError, warning, tabs, tools, content, replayRow, hint, files);
+      body.append(loading, error, detail); return body;
+    }
+    function bindViewTab(tab) {
+      tab.addEventListener('click', () => setView(tab.dataset.view));
+      tab.addEventListener('keydown', (event) => { const tabs = [...document.querySelectorAll('[data-view]')]; const index = tabs.indexOf(tab); let next; if (event.key === 'ArrowRight') next = (index + 1) % tabs.length; else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = tabs.length - 1; else return; event.preventDefault(); setView(tabs[next].dataset.view); tabs[next].focus(); });
+    }
+    function numberAtLeastZero(value) { return Number.isFinite(value) && value >= 0 ? value : null; }
+    function durationLabel(ms) { return (ms / 1000).toFixed(1) + ' 秒'; }
+    function rateIndicator(row) {
+      const speed = numberAtLeastZero(row.tokensPerSecond);
+      const rate = node('span', 'record-rate' + (speed === null ? '' : ' measured'),
+        speed === null ? '— Token/s' : (row.rateKind === 'average' ? '平均 ' : '') + speed.toFixed(1) + ' Token/s');
+      rate.title = speed === null ? '暂无足够的上游 Token 计数或计时' : row.rateKind === 'average'
+        ? '上游报告的输出和思考 Token ÷ 本次请求总耗时' : '根据上游实际回传的两次 Token 计数计算';
+      const block = node('span', 'record-rate-block');
+      const divider = node('span', 'record-rate-divider'); divider.setAttribute('aria-hidden', 'true');
+      const total = Number.isSafeInteger(row.totalTokens) && row.totalTokens >= 0 ? count(row.totalTokens) : '—';
+      const usage = node('span', 'record-total', '总 Token ' + total);
+      usage.title = '本次上游总用量，包含输入、输出及上游计入的思考等 Token';
+      block.append(rate, divider, usage); return block;
+    }
+    function thinkingLabel(row, archived) {
+      const chars = row.thoughtChars > 0 ? count(row.thoughtChars) + ' 字' : '';
+      const tokens = row.thoughtTokens > 0 ? count(row.thoughtTokens) + ' Token' : '';
+      if (!chars && !tokens) return '';
+      return '原生思考 ' + [chars, tokens].filter(Boolean).join(' / ') + (archived && !chars ? '（未收到文本）' : '');
+    }
+    function renderRows(keepReader = false) {
+      const list = $('recordList');
+      const focused = document.activeElement;
+      const held = keepReader && state.selectedId ? [...list.children].find((entry) => entry.dataset.recordId === state.selectedId) : null;
+      if (held) { for (const entry of [...list.children]) if (entry !== held) entry.remove(); }
+      else list.replaceChildren();
+      let beforeHeld = Boolean(held);
+      list.hidden = state.rows.length === 0;
+      $('recordColumns').hidden = list.hidden;
+      $('resultsEmpty').hidden = !list.hidden;
+      for (const row of state.rows.slice(0, 10)) {
+        const id = String(row.id);
+        if (held?.dataset.recordId === id) { beforeHeld = false; continue; }
+        const entry = node('article', 'record-entry'); entry.dataset.recordId = id;
+        const line = node('div', 'record-row'); const item = node('button', 'record'); item.type = 'button'; item.dataset.recordId = id; item.setAttribute('aria-expanded', String(id === state.selectedId));
+        item.id = 'record-toggle-' + id;
+        if (id === state.selectedId) item.setAttribute('aria-controls', 'record-detail-' + id);
+        const main = node('div', 'record-main'); main.append(node('div', 'record-model', displayModel(row.model)), node('div', 'record-meta', dateLabel(row.createdAt)));
+        const side = node('div', 'record-side'); const status = node('span', 'record-final');
+        const duration = numberAtLeastZero(row.durationMs);
+        if (duration !== null) status.append(node('span', 'record-time', durationLabel(duration)));
+        status.append(node('span', row.complete ? 'pill good' : 'pill warning', statusLabel(row)));
+        const metrics = ['正文 ' + count(row.textChars) + ' 字', thinkingLabel(row, true), '工具 ' + count(row.toolCalls)].filter(Boolean);
+        side.append(status, node('span', 'record-size', metrics.join(' · ')));
+        item.append(main, rateIndicator(row), side); item.addEventListener('click', () => loadDetail(String(row.id)));
+        const replay = node('button', 'small record-replay', '回放'); replay.type = 'button'; replay.disabled = !row.complete || !row.replayable; replay.setAttribute('aria-label', '完整回放 ' + displayModel(row.model, '此记录')); replay.addEventListener('click', () => armReplay(String(row.id), row.model, replay));
+        replay.id = 'record-replay-' + id; replay.title = '回放整条记录';
+        line.append(item, replay); entry.append(line); if (id === state.selectedId) entry.append(recordReader(id));
+        if (beforeHeld) list.insertBefore(entry, held); else list.append(entry);
+      }
+      $('resultsPages').hidden = state.totalRecords === 0; $('resultsPageLabel').textContent = '第 ' + state.page + ' / ' + state.totalPages + ' 页';
+      recordControls(); renderProgress(liveProgress.rows);
+      if (focused?.id && !focused.isConnected && focused.matches('.record, .record-replay')) {
+        $(focused.id)?.focus({ preventScroll: true });
+      }
+    }
+    function recordControls() {
+      const busy = state.listBusy || state.clearBusy;
+      $('resultsButton').disabled = busy; $('clearResults').disabled = busy;
+      $('resultsButton').textContent = state.listBusy ? '读取中…' : '刷新列表';
+      $('previousResults').disabled = busy || state.page <= 1;
+      $('nextResults').disabled = busy || state.page >= state.totalPages;
+    }
+    function clearRecordDetail() {
+      ++state.detailSequence; state.selectedId = null; state.detail = null;
+    }
+    function cancelAutomaticResults() {
+      state.automaticResults?.abort();
+      state.automaticResults = null;
+    }
+    function refreshRecordsForVersion(version) {
+      if (typeof version === 'string' && version !== state.recordsVersion)
+        return refreshResults(state.page, true);
+    }
+    function refreshDiagnosticsForVersion(version) {
+      if (typeof version === 'string' && version !== state.diagnosticsVersion && !document.hidden && $('diagnosticsPanel').open)
+        return refreshDiagnostics(state.diagnosticsPage, true);
+    }
+    const diagnosticOperationNames = { ListModels: '模型目录', GetAiStudioBenefitTier: '套餐查询', AccountPage: '账号页面检查', CookieRotation: 'Cookie 轮换状态', LocalPause: '本地拦截' };
+    function renderDiagnostics(records) {
+      const list = $('diagnosticsList'); list.replaceChildren();
+      if (!records.length) { list.append(node('div', 'diagnostic-empty', '还没有上游诊断记录。')); $('diagnosticsPages').hidden = true; return; }
+      for (const record of records) {
+        const row = node('article', 'diagnostic-row'); const head = node('div', 'diagnostic-head'); const main = node('div', 'diagnostic-main');
+        main.append(node('strong', '', (diagnosticOperationNames[record.operation] || record.operation || '上游操作') + (Number.isInteger(record.httpStatus) ? ' · HTTP ' + record.httpStatus : '')));
+        main.append(node('div', 'subtle', dateLabel(record.time) + ' · ' + (record.bodyDisposition || '响应未保存')));
+        const actions = node('div', 'diagnostic-actions'); const toggle = node('button', 'small', '查看详情'); toggle.type = 'button';
+        const body = node('div', 'diagnostic-body'); body.hidden = true;
+        const googleErrorText = (value) => {
+          const error = value?.googleError;
+          if (!error) return '';
+          return [Number.isInteger(error.httpStatus) && 'HTTP ' + error.httpStatus, error.status, error.message,
+            error.redirectTarget && '跳转目标（已省略参数） ' + error.redirectTarget].filter(Boolean).join('\n');
+        };
+        const original = node('pre', 'diagnostic-original', record.rawResponse || googleErrorText(record));
+        original.hidden = !original.textContent;
+        const note = node('div', 'diagnostic-note', record.localNote || '本地处理说明未记录。'); body.append(original, note);
+        const copyOriginal = node('button', 'small quiet', record.googleError ? '复制错误字段' : '复制响应'); copyOriginal.type = 'button'; copyOriginal.disabled = !record.googleError && !['完整', '脱敏', '截短'].includes(record.bodyDisposition); copyOriginal.addEventListener('click', async () => { try { const full = await api('/__ggw/diagnostics/' + encodeURIComponent(record.id)); if (full.rawResponse) await copyText(full.rawResponse); else if (full.googleError) await copyText(JSON.stringify(full.googleError, null, 2)); } catch(error) { showMessage(error.message, 'error'); } });
+        const save = node('button', 'small quiet', '保存 JSON'); save.type = 'button'; save.addEventListener('click', async () => { try { const full = await api('/__ggw/diagnostics/' + encodeURIComponent(record.id)); saveText(String(record.id), 'diagnostic', JSON.stringify(full, null, 2)); } catch(error) { showMessage(error.message, 'error'); } });
+        toggle.addEventListener('click', async () => { body.hidden = !body.hidden; toggle.textContent = body.hidden ? '查看详情' : '收起详情'; if (!body.hidden && !body.dataset.loaded) { toggle.disabled = true; try { const full = await api('/__ggw/diagnostics/' + encodeURIComponent(record.id)); original.textContent = full.rawResponse || googleErrorText(full); original.hidden = !original.textContent; note.textContent = full.localNote || '本地处理说明未记录。'; body.dataset.loaded = 'true'; } catch(error) { note.textContent = error.message; } finally { toggle.disabled = false; } } });
+        actions.append(copyOriginal, save, toggle); head.append(main, actions); row.append(head, body); list.append(row);
+      }
+      $('diagnosticsPages').hidden = state.diagnosticsTotalPages <= 1;
+      $('diagnosticsPageLabel').textContent = '第 ' + state.diagnosticsPage + ' / ' + state.diagnosticsTotalPages + ' 页';
+    }
+    function updateDiagnosticsControls() {
+      $('diagnosticsRefresh').disabled = state.diagnosticsBusy;
+      $('previousDiagnostics').disabled = state.diagnosticsBusy || state.diagnosticsPage <= 1;
+      $('nextDiagnostics').disabled = state.diagnosticsBusy || state.diagnosticsPage >= state.diagnosticsTotalPages;
+    }
+    async function refreshDiagnostics(page = state.diagnosticsPage, automatic = false) {
+      if (state.diagnosticsBusy || (automatic && (document.hidden || !$('diagnosticsPanel').open))) return;
+      const controller = new AbortController(); if (automatic) state.automaticDiagnostics = controller;
+      state.diagnosticsBusy = true; updateDiagnosticsControls();
+      try {
+        const result = await api('/__ggw/diagnostics?page=' + encodeURIComponent(page), { signal: controller.signal });
+        if (controller.signal.aborted || (automatic && document.hidden)) return;
+        if (!Array.isArray(result.records) || !Number.isInteger(result.page) || !Number.isInteger(result.totalPages)) throw new Error('诊断列表数据不完整。');
+        state.diagnosticsPage = result.page; state.diagnosticsTotalPages = result.totalPages; state.diagnosticsVersion = result.version || null;
+        $('diagnosticsSummary').textContent = Number.isFinite(result.total) ? '· ' + result.total + ' 条' : '';
+        renderDiagnostics(result.records); errorAt('diagnosticsError');
+      } catch(error) { if (!automatic) errorAt('diagnosticsError', error.message); }
+      finally { state.diagnosticsBusy = false; if (state.automaticDiagnostics === controller) state.automaticDiagnostics = null; updateDiagnosticsControls(); }
+    }
+    async function refreshResults(page = state.page, automatic = false) {
+      if (state.listBusy || state.clearBusy) return;
+      if (automatic && (document.hidden || state.automaticResults || state.replayBusy)) return;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
+      if (automatic) state.automaticResults = controller;
+      else { cancelAutomaticResults(); state.listBusy = true; recordControls(); errorAt('resultsError'); }
+      try {
+        const result = await api('/__ggw/results?page=' + encodeURIComponent(page), { signal: controller.signal });
+        if (controller.signal.aborted || (automatic && document.hidden)) return;
+        if (!result || !Array.isArray(result.records) || !Number.isInteger(result.page) || !Number.isInteger(result.totalPages) || !Number.isInteger(result.total)) throw new Error('记录列表数据不完整。');
+        const changed = result.page !== state.page || result.totalPages !== state.totalPages || result.total !== state.totalRecords ||
+          JSON.stringify(result.records) !== JSON.stringify(state.rows);
+        if (changed) {
+          const keepReader = result.page === state.page && state.selectedId !== null &&
+            result.records.slice(0, 10).some((row) => String(row.id) === state.selectedId);
+          if (!keepReader) clearRecordDetail();
+          state.rows = result.records; state.page = result.page; state.totalPages = result.totalPages; state.totalRecords = result.total;
+          renderRows(keepReader);
+        }
+        $('resultsEmpty').hidden = result.records.length !== 0;
+        state.recordsVersion = typeof result.version === 'string' ? result.version : null;
+        const limitMB = (result.maxStorageBytes || 50_000_000) / 1_000_000;
+        $('resultsSummary').textContent = result.total + ' 条记录 · ' + (Math.max(0, Number(result.storageBytes) || 0) / 1_000_000).toFixed(1) + ' / ' + limitMB + ' MB' + (result.cleared ? ' · 已清空 ' + result.cleared + ' 条等待删除' : '');
+        errorAt('resultsError');
+      } catch (error) {
+        if (!automatic) errorAt('resultsError', controller.signal.aborted ? '记录列表读取超时，请重试。' : error.message);
+      } finally {
+        clearTimeout(timeout);
+        if (automatic) { if (state.automaticResults === controller) state.automaticResults = null; }
+        else { state.listBusy = false; recordControls(); }
+      }
+    }
+    async function clearResults() {
+      if (state.clearBusy || state.listBusy) return;
+      if (!window.confirm('清空全部生成记录和上游诊断？列表会立即清空，文件在 24 小时后删除。空间达到 50 MB 时可能提前删除最旧记录。')) return;
+      cancelAutomaticResults(); state.clearBusy = true; recordControls();
+      try {
+        const result = await api('/__ggw/results/clear', { method: 'POST', body: {} });
+        clearRecordDetail();
+        state.rows = []; state.page = 1; state.totalPages = 1; state.totalRecords = 0; renderRows();
+        $('resultsSummary').textContent = '0 条记录';
+        const pending = $('armedReplay').hidden ? '' : ' 待回放的记录已清空，下次同模型请求会在本地报错。也可点击「取消回放」。';
+        showMessage('已清空列表，' + count(result.cleared) + ' 条记录进入删除队列。' + pending);
+      } catch (error) { errorAt('resultsError', error.message); return; }
+      finally { state.clearBusy = false; recordControls(); }
+      await refreshResults(1);
+    }
+    function renderReplayStatus(replay) {
+      const waiting = replay?.state === 'armed' && typeof replay.model === 'string';
+      $('armedReplay').hidden = !waiting;
+      const kinds = Array.isArray(replay?.kinds) ? replay.kinds.map((kind) => viewNames[kind]).filter(Boolean).join('、') : '';
+      $('armedReplayModel').textContent = waiting ? '等待 ' + displayModel(replay.model) + ' 的下一次请求 · ' + (kinds || '完整回放') : '';
+    }
+    async function cancelReplay() {
+      if (state.replayBusy) return;
+      const button = $('cancelReplay');
+      state.replayBusy = true; state.replayRevision++; button.disabled = true;
+      try { renderReplayStatus(await api('/__ggw/replay/cancel', { method: 'POST', body: {} })); showMessage('已取消待回放。'); }
+      catch (error) { showMessage(error.message, 'error'); }
+      finally { state.replayBusy = false; button.disabled = false; updateReplayButton(); }
+    }
+    async function armReplay(id, model, button, kinds) {
+      if (state.replayBusy) return; state.replayBusy = true; state.replayRevision++; button.disabled = true;
+      const body = kinds ? { resultId: id, kinds } : { resultId: id };
+      try { renderReplayStatus(await api('/__ggw/replay/arm', { method: 'POST', body })); showMessage('下一次 ' + displayModel(model, '相同模型') + ' 请求将领取本次回放。'); }
+      catch (error) { showMessage(error.message, 'error'); }
+      finally { state.replayBusy = false; if (button.isConnected) button.disabled = false; updateReplayButton(); }
+    }
+    async function loadDetail(id) {
+      const sequence = ++state.detailSequence;
+      if (state.selectedId === id) { state.selectedId = null; state.detail = null; renderRows(); return; }
+      state.selectedId = id; state.detail = null; state.view = 'text'; renderRows(); errorAt('detailError');
+      try {
+        const detail = await api('/__ggw/results/' + encodeURIComponent(id)); if (sequence !== state.detailSequence) return;
+        if (String(detail.id) !== id || !detail.views || !Object.prototype.hasOwnProperty.call(detail, 'native')) throw new Error('记录内容不完整，请刷新列表后重试。');
+        state.detail = detail;
+        const warnings = []; if (!detail.complete) warnings.push('这是未完成记录，可能只包含残片，不能完整取回。'); else if (!detail.replayable) warnings.push('这条记录暂不可取回。'); if (detail.warning && detail.warning !== detail.googleError?.message) warnings.push(String(detail.warning));
+        if (Array.isArray(detail.upstreamResponses)) for (const attempt of detail.upstreamResponses) {
+          if (typeof attempt.localNote === 'string' && attempt.localNote) warnings.push('上游第 ' + count(attempt.round) + ' 轮 · HTTP ' + count(attempt.httpStatus) + '：' + attempt.localNote);
+        }
+        const googleError = detail.googleError;
+        const hasGoogleError = googleError && (Number.isInteger(googleError.httpStatus) || googleError.status || googleError.message || googleError.redirectTarget);
+        $('resultGoogleError').textContent = hasGoogleError
+          ? (googleError.source === 'previous' ? 'Google 原始错误（触发本地暂停的上次请求）' : 'Google 原始错误')
+            + (Number.isInteger(googleError.httpStatus) ? ' · HTTP ' + googleError.httpStatus : '')
+            + (googleError.status ? ' · ' + googleError.status : '') + (googleError.message ? '\n' + googleError.message : '')
+          : '';
+        $('resultGoogleError').hidden = !hasGoogleError;
+        $('resultWarning').textContent = warnings.join('\n'); $('resultWarning').hidden = !warnings.length;
+        const replayable = detail.complete && detail.replayable;
+        let firstAvailable;
+        for (const kind of replayKinds) {
+          const value = detail.views[kind];
+          const available = kind === 'tools' ? Array.isArray(value) && value.length > 0 : typeof value === 'string' && value.length > 0;
+          if (available && !firstAvailable) firstAvailable = kind;
+          const input = $('replay-' + kind);
+          input.disabled = !replayable || !available;
+          input.checked = !input.disabled;
+        }
+        updateReplayButton();
+        $('replayHint').textContent = replayable ? '下一次同模型请求会按原顺序收到勾选内容。' : '这条记录仅供查看、复制或保存。';
+        $('readerDetail').hidden = false; setView(firstAvailable || 'text');
+      } catch (error) { if (sequence === state.detailSequence) errorAt('detailError', error.message); }
+      finally { if (sequence === state.detailSequence) $('readerLoading').hidden = true; }
+    }
+    function viewText() {
+      if (!state.detail) return '';
+      const value = state.detail.views[state.view];
+      if (state.view === 'tools') return Array.isArray(value) && value.length ? JSON.stringify(value, null, 2) : '';
+      return typeof value === 'string' ? value : '';
+    }
+    function setView(view) {
+      state.view = view;
+      for (const tab of document.querySelectorAll('[data-view]')) {
+        const active = tab.dataset.view === view;
+        tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1;
+      }
+      const text = viewText(); const content = $('resultContent');
+      content.textContent = text || '此记录没有' + viewNames[view] + '。';
+      content.classList.toggle('json', view === 'tools');
+      content.setAttribute('aria-labelledby', 'tab-' + view); content.scrollTop = 0;
+      $('viewSummary').textContent = viewNames[view] + ' · ' + count(text.length) + ' 字符';
+      $('copyView').disabled = $('saveView').disabled = !text;
+    }
+    function outputView(action) {
+      const text = viewText();
+      if (!text) return;
+      if (action === 'copy') return copyText(text);
+      saveText(String(state.detail.id), state.view, text);
+    }
+
+    let archiveFile = null;
+    async function openArchive(detail, view) {
+      archiveFile?.controller.abort();
+      const file = { detail, view, text: '', controller: new AbortController() };
+      archiveFile = file;
+      const dialog = $('archiveDialog');
+      $('archiveTitle').textContent = viewNames[view];
+      $('archiveInfo').textContent = view === 'native' ? '这次生成保存下来的 Gemini 响应。' : '含请求、原始响应和各轮回包，供查看和导出。';
+      $('archiveStatus').textContent = '正在读取…';
+      $('archiveContent').textContent = '';
+      $('archiveContent').hidden = $('retryArchive').hidden = true;
+      $('copyArchive').disabled = $('saveArchive').disabled = true;
+      $('archiveReplay').hidden = view !== 'native' || !detail.complete || !detail.replayable;
+      $('archiveReplay').disabled = state.replayBusy;
+      if (!dialog.open) dialog.showModal();
+      try {
+        let value = detail.native;
+        if (view === 'export') {
+          value = await api('/__ggw/results/' + encodeURIComponent(detail.id) + '/export', { signal: file.controller.signal });
+          if (!value?.record || typeof value.record !== 'object' || !Array.isArray(value.rawRounds)) throw new Error('完整记录数据不完整。');
+        }
+        if (archiveFile !== file || !dialog.open) return;
+        if (value == null) { $('archiveStatus').textContent = '这条记录没有原始响应。'; return; }
+        file.text = JSON.stringify(value, null, 2);
+        $('archiveStatus').textContent = count(file.text.length) + ' 字符';
+        $('archiveContent').textContent = file.text; $('archiveContent').hidden = false; $('archiveContent').scrollTop = 0;
+        $('copyArchive').disabled = $('saveArchive').disabled = false;
+      } catch (error) {
+        if (archiveFile !== file || !dialog.open || file.controller.signal.aborted) return;
+        $('archiveStatus').textContent = error.message; $('retryArchive').hidden = false;
+      }
+    }
+    $('closeArchive').addEventListener('click', () => $('archiveDialog').close());
+    $('archiveDialog').addEventListener('close', () => {
+      if ($('archiveDialog').open) return;
+      archiveFile?.controller.abort(); archiveFile = null; $('archiveContent').textContent = '';
+    });
+    $('retryArchive').addEventListener('click', () => { if (archiveFile) openArchive(archiveFile.detail, archiveFile.view); });
+    $('copyArchive').addEventListener('click', () => { if (archiveFile?.text) copyText(archiveFile.text); });
+    $('saveArchive').addEventListener('click', () => {
+      if (archiveFile?.text) saveText(String(archiveFile.detail.id), archiveFile.view, archiveFile.text);
+    });
+    $('archiveReplay').addEventListener('click', () => {
+      const detail = archiveFile?.detail;
+      if (archiveFile?.view !== 'native' || !detail?.complete || !detail.replayable || state.replayBusy) return;
+      $('archiveDialog').close(); return armReplay(String(detail.id), detail.model, $('archiveReplay'));
+    });
+    function saveText(id, view, text) {
+      const json = view === 'tools' || view === 'native' || view === 'export' || view === 'diagnostic'; const blob = new Blob([text], { type: json ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100) || 'record'; link.download = safeId + '-' + view + (json ? '.json' : '.txt'); document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    // connection-management:start
+    async function copyText(text, isSensitiveCopyCurrent) {
+      try { if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable'); await navigator.clipboard.writeText(text); showMessage('已复制。'); }
+      catch (_) {
+        if (isSensitiveCopyCurrent && !isSensitiveCopyCurrent()) return;
+        $('copyFallback').dataset.sensitive = String(Boolean(isSensitiveCopyCurrent));
+        $('fallbackText').value = text; $('copyFallback').showModal(); $('fallbackText').focus(); $('fallbackText').select(); $('fallbackText').setSelectionRange(0, text.length);
+      }
+    }
+    function clearCopyFallback() {
+      $('fallbackText').value = '';
+      delete $('copyFallback').dataset.sensitive;
+    }
+    $('closeFallback').addEventListener('click', () => $('copyFallback').close());
+    $('copyFallback').addEventListener('close', () => { if (!$('copyFallback').open) clearCopyFallback(); });
+
+    const connectionUi = { request: null, revision: 0, saving: false };
+    const replayPortUi = { revision: 0, dirty: false, saving: false };
+    function renderReplayPort(port, revision) {
+      if (revision !== replayPortUi.revision || replayPortUi.dirty || replayPortUi.saving) return;
+      if (port !== null && !Number.isInteger(port)) return;
+      $('replayPortInput').value = port === null ? '' : String(port);
+      $('replayPortInput').disabled = false;
+    }
+    $('replayPortInput').addEventListener('input', () => {
+      replayPortUi.dirty = true;
+      $('saveReplayPort').disabled = false;
+      errorAt('replayPortError');
+    });
+    $('replayPortForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!replayPortUi.dirty || replayPortUi.saving || !$('replayPortForm').reportValidity()) return;
+      const input = $('replayPortInput');
+      const port = input.value === '' ? null : Number(input.value);
+      replayPortUi.saving = true;
+      input.disabled = true;
+      $('saveReplayPort').disabled = true;
+      errorAt('replayPortError');
+      try {
+        const result = await api('/__ggw/connection/replay-port', { method: 'POST', body: { port } });
+        if (result?.port !== port) throw new Error('无法确认保存的酒馆端口。');
+        ++replayPortUi.revision;
+        replayPortUi.dirty = false;
+        showMessage(port === null ? '已关闭酒馆扩展访问。' : '酒馆端口已保存。');
+      } catch (error) {
+        errorAt('replayPortError', error.message);
+      } finally {
+        replayPortUi.saving = false;
+        input.disabled = false;
+        $('saveReplayPort').disabled = !replayPortUi.dirty;
+      }
+    });
+    function renderConnectionAddress(baseUrl) {
+      const address = typeof baseUrl === 'string' && baseUrl ? baseUrl : location.origin + '/v1';
+      $('baseUrl').textContent = address;
+      $('connectionUrl').textContent = address;
+    }
+    function renderConnectionKeyStatus(keyRequired) {
+      $('connectionKeyStatus').textContent = keyRequired ? '本地请求需要 API Key。' : '本地无需 API Key，酒馆可任填。';
+      $('connectionKeyStatus').hidden = false;
+    }
+    function connectionIsCurrent(revision) {
+      return revision === connectionUi.revision && !document.hidden && $('connectionPanel').open;
+    }
+    function updateConnectionControls() {
+      $('showConnection').disabled = Boolean(connectionUi.request) || connectionUi.saving;
+      for (const id of ['editConnectionKey', 'connectionKeyInput', 'saveConnectionKey', 'cancelConnectionKey']) $(id).disabled = connectionUi.saving;
+    }
+    function hideConnection() {
+      ++connectionUi.revision;
+      connectionUi.request?.abort();
+      connectionUi.request = null;
+      $('connectionKey').textContent = '';
+      $('connectionKeyInput').value = '';
+      for (const id of ['connectionInfo', 'copyKey', 'hideConnection', 'connectionKeyForm']) $(id).hidden = true;
+      $('showConnection').hidden = false;
+      $('connectionActions').hidden = false;
+      if ($('copyFallback').dataset.sensitive === 'true') { clearCopyFallback(); $('copyFallback').close(); }
+      errorAt('connectionError');
+      updateConnectionControls();
+    }
+    async function showConnectionKey() {
+      const revision = connectionUi.revision;
+      if (!connectionIsCurrent(revision) || connectionUi.request || connectionUi.saving || !$('connectionKeyForm').hidden) return;
+      const request = new AbortController();
+      connectionUi.request = request;
+      errorAt('connectionError');
+      updateConnectionControls();
+      try {
+        const connection = await api('/__ggw/connection', { signal: request.signal });
+        if (!connectionIsCurrent(revision)) return;
+        if (typeof connection?.baseUrl !== 'string' || typeof connection.apiKey !== 'string') throw new Error('连接信息不完整。');
+        renderConnectionAddress(connection.baseUrl);
+        const keyRequired = typeof connection.keyRequired === 'boolean' ? connection.keyRequired : Boolean(connection.apiKey);
+        renderConnectionKeyStatus(keyRequired);
+        if (keyRequired) {
+          $('connectionKey').textContent = connection.apiKey;
+          for (const id of ['connectionInfo', 'copyKey', 'hideConnection']) $(id).hidden = false;
+          $('showConnection').hidden = true;
+        }
+      } catch (error) {
+        if (connectionIsCurrent(revision) && error.name !== 'AbortError') errorAt('connectionError', error.message);
+      } finally {
+        if (connectionUi.request === request) {
+          connectionUi.request = null;
+          updateConnectionControls();
+        }
+      }
+    }
+    function updateSaveKeyLabel() {
+      $('saveConnectionKey').textContent = $('connectionKeyInput').value.trim() ? '保存密钥' : '留空并保存';
+    }
+    function editConnectionKey() {
+      if (connectionUi.saving || !connectionIsCurrent(connectionUi.revision)) return;
+      hideConnection();
+      $('connectionActions').hidden = true;
+      $('connectionKeyForm').hidden = false;
+      updateSaveKeyLabel();
+      $('connectionKeyInput').focus();
+    }
+    async function saveConnectionKey(apiKey) {
+      const revision = connectionUi.revision;
+      if (!connectionIsCurrent(revision) || connectionUi.saving || $('connectionKeyForm').hidden) return;
+      connectionUi.saving = true;
+      errorAt('connectionError');
+      updateConnectionControls();
+      try {
+        const result = await api('/__ggw/connection/key', { method: 'POST', body: { apiKey } });
+        if (result?.saved !== true || typeof result.keyRequired !== 'boolean') throw new Error('无法确认保存结果。请点击「显示密钥」检查。');
+        if (connectionIsCurrent(revision)) hideConnection();
+        renderConnectionKeyStatus(result.keyRequired);
+        showMessage(result.keyRequired ? 'API Key 已保存。请更新酒馆里的 API Key。' : 'API Key 已清空，酒馆可任填。');
+      } catch (error) {
+        if (connectionIsCurrent(revision)) errorAt('connectionError', error.message);
+        else showMessage('API Key 保存失败。', 'error');
+      } finally {
+        connectionUi.saving = false;
+        updateConnectionControls();
+      }
+    }
+    $('showConnection').addEventListener('click', showConnectionKey);
+    $('hideConnection').addEventListener('click', () => { hideConnection(); $('showConnection').focus(); });
+    $('editConnectionKey').addEventListener('click', editConnectionKey);
+    $('cancelConnectionKey').addEventListener('click', () => { hideConnection(); $('editConnectionKey').focus(); });
+    $('connectionKeyInput').addEventListener('input', updateSaveKeyLabel);
+    $('saveConnectionKey').addEventListener('click', () => saveConnectionKey($('connectionKeyInput').value.trim()));
+    $('connectionKeyForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const apiKey = $('connectionKeyInput').value.trim();
+      if (apiKey) return saveConnectionKey(apiKey);
+    });
+    $('copyUrl').addEventListener('click', () => copyText($('connectionUrl').textContent));
+    $('copyKey').addEventListener('click', () => {
+      const revision = connectionUi.revision;
+      if (!$('copyKey').hidden && connectionIsCurrent(revision)) return copyText($('connectionKey').textContent, () => connectionIsCurrent(revision));
+    });
+    $('connectionPanel').addEventListener('toggle', () => { if (!$('connectionPanel').open) hideConnection(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) hideConnection(); });
+    window.addEventListener('pagehide', hideConnection);
+    renderConnectionAddress();
+    // connection-management:end
+
+    $('statusButton').addEventListener('click', refreshStatus); $('resultsButton').addEventListener('click', () => refreshResults()); $('previousResults').addEventListener('click', () => refreshResults(state.page - 1)); $('nextResults').addEventListener('click', () => refreshResults(state.page + 1)); $('clearResults').addEventListener('click', clearResults);
+    $('cancelReplay').addEventListener('click', cancelReplay);
+    $('diagnosticsRefresh').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage));
+    $('previousDiagnostics').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage - 1));
+    $('nextDiagnostics').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage + 1));
+    $('diagnosticsPanel').addEventListener('toggle', () => { if ($('diagnosticsPanel').open) refreshDiagnostics(state.diagnosticsPage); });
+    $('resumeRegionCalls').addEventListener('click', async () => {
+      if (state.regionResumeBusy) return;
+      state.regionRevision += 1;
+      state.statusRequest?.abort();
+      state.regionResumeBusy = true; $('resumeRegionCalls').disabled = true; $('resumeRegionCalls').textContent = '恢复中…';
+      try {
+        const result = await api('/__ggw/region/resume', { method: 'POST', body: {} });
+        renderRegionPause({ regionPaused: false });
+        showMessage(result.resumed ? '已清除本地地区暂停。没有访问 Google；新请求才会验证当前代理。' : '本地调用已处于恢复状态。');
+      } catch (error) { showMessage(error.message, 'error'); }
+      finally { state.regionResumeBusy = false; await refreshStatus(); }
+    });
+    $('healthButton').addEventListener('click', async () => { const button = $('healthButton'); button.disabled = true; $('healthText').textContent = '检查中…'; try { await api('/health'); $('healthText').textContent = '服务正常'; $('healthDot').classList.add('good'); } catch (error) { $('healthText').textContent = '检查失败'; $('healthDot').classList.remove('good'); showMessage(error.message, 'error'); } finally { button.disabled = false; } });
+    function parseImportCookie(text) {
+      const source = text.trim();
+      const readCookieHeader = (headers) => {
+        if (typeof headers === 'string') {
+          return headers.match(/^[ \t]*cookie[ \t]*:[ \t]*([^\r\n]*)/im)?.[1].trim() || '';
+        }
+        if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return '';
+        const cookie = Object.entries(headers).find(([key, value]) =>
+          key.toLowerCase() === 'cookie' && typeof value === 'string' && !/[\r\n]/.test(value));
+        return cookie?.[1].trim() || '';
+      };
+      let data; try { data = JSON.parse(source); } catch (_) {}
+      if (Array.isArray(data)) return source;
+      if (data && typeof data === 'object') {
+        const cookie = Object.entries(data).find(([key, value]) => ['cookietext', 'cookies', 'cookie'].includes(key.toLowerCase()) && (typeof value === 'string' || Array.isArray(value)))?.[1];
+        if (Array.isArray(cookie)) return JSON.stringify(cookie);
+        if (typeof cookie === 'string') return cookie.trim();
+        if ('headers' in data) return readCookieHeader(data.headers);
+        return source;
+      }
+      const header = readCookieHeader(source);
+      return header || (/^[ \t]*[A-Za-z0-9-]+[ \t]*:/m.test(source) ? '' : source);
+    }
+    function validateImportCookie() {
+      const input = $('cookieText');
+      const cookieText = parseImportCookie(input.value);
+      input.setCustomValidity(cookieText ? '' : '材料中未找到 Cookie，请检查内容。');
+      return cookieText;
+    }
+    $('cookieText').addEventListener('input', validateImportCookie);
+    $('importForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (state.importBusy) return;
+      const form = $('importForm');
+      const body = { cookieText: validateImportCookie(), authUser: Number($('authUser').value), label: $('accountLabel').value.trim() };
+      if (!form.reportValidity()) return;
+      if (!Number.isInteger(body.authUser) || body.authUser < 0 || body.authUser > 2147483647) {
+        errorAt('importError', '账号序号须为非负整数。');
+        return;
+      }
+      const button = $('importButton');
+      state.importBusy = true; button.disabled = true;
+      form.querySelectorAll('input,textarea').forEach((input) => { input.disabled = true; });
+      button.textContent = '正在读取账号信息…'; form.setAttribute('aria-busy', 'true'); errorAt('importError');
+      try {
+        const saved = await api('/__ggw/accounts/import', { method: 'POST', body });
+        if (saved?.directoryLoaded === false) {
+          const note = saved.localNote || '账号已保存，模型目录尚未更新。';
+          if (saved.googleError) showGoogleError(saved.googleError, note);
+          else showMessage(note);
+        } else showMessage('账号已导入。');
+      } catch (error) {
+        if (error.googleError) showGoogleError(error.googleError, error.message);
+        else errorAt('importError', error.message);
+      } finally {
+        $('cookieText').value = ''; body.cookieText = ''; validateImportCookie();
+        state.importBusy = false;
+        form.querySelectorAll('input,textarea').forEach((input) => { input.disabled = false; });
+        form.removeAttribute('aria-busy'); button.disabled = false; button.textContent = '导入并读取账号信息';
+        await refreshStatus();
+      }
+    });
+    function pausePageRefresh() { clearTimeout(state.statusTimer); state.statusRequest?.abort(); cancelAutomaticResults(); stopProgress(); }
+    function resumePageRefresh() { void refreshStatus(); void watchProgress(); }
+    document.addEventListener('visibilitychange', () => { if (document.hidden) pausePageRefresh(); else resumePageRefresh(); });
+    window.addEventListener('pagehide', () => { pausePageRefresh(); hideMessage(); $('cookieText').value = ''; validateImportCookie(); });
+    window.addEventListener('pageshow', (event) => { if (event.persisted) resumePageRefresh(); });
+    function rememberPanels(panels) {
+      for (const panel of panels) {
+        const key = 'gggateway.panel.' + panel.id;
+        try {
+          const saved = window.localStorage.getItem(key);
+          if (saved === 'open' || saved === 'closed') panel.open = saved === 'open';
+        } catch {}
+        panel.addEventListener('toggle', () => {
+          try { window.localStorage.setItem(key, panel.open ? 'open' : 'closed'); } catch {}
+        });
+      }
+    }
+    rememberPanels(document.querySelectorAll('.sidebar details[id]'));
+    resumePageRefresh(); refreshResults(1);
+  </script>
+</body>
+</html>

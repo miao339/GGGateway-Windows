@@ -1,0 +1,14 @@
+{
+  "display_name": "GGGateway 本地精确取回（候选）",
+  "loading_order": 100,
+  "js": "index.js",
+  "author": "GGGateway Windows contributors",
+  "version": "0.1.0",
+  "minimum_client_version": "1.19.1",
+  "auto_update": false,
+  "hooks": {
+    "activate": "activate",
+    "disable": "disable",
+    "clean": "clean"
+  }
+}

@@ -1,0 +1,384 @@
+package com.gggateway.windows.runtime
+
+import com.gggateway.gateway.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.*
+import java.io.ByteArrayInputStream
+import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import kotlin.test.*
+
+class WindowsArmedReplayTest {
+    private fun request(model: String = MODEL, stream: Boolean = false) = buildJsonObject {
+        put("model", model); put("stream", stream)
+        put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", "synthetic input") }) })
+    }
+
+    private fun record(id: String = UUID.randomUUID().toString(), model: String = MODEL, savedRequest: JsonObject = request(model)): WindowsResultRecord =
+        WindowsResultRecord(id, "2026-12-08T00:00:00Z", model, CatalogModel("gemini-4-argon"), ApiProtocol.OPENAI,
+            savedRequest, InvocationStatus.SUCCESS.name, true, native(), listOf(buildJsonObject { put("synthetic", true) }), emptyList())
+
+    @Test fun matchingKeepsThinkingSuffixAndOtherModelsDoNotConsume() {
+        val original = record()
+        var validated = 0
+        val replay = WindowsArmedReplay({ assertEquals(original.id, it); original }, { validated++ })
+        assertEquals("armed", replay.arm(original.id)["state"].text)
+        assertNull(replay.claim("pg-gemini-4-argon-high"))
+        assertNull(replay.claim("pg-gemini-4-hydrogen-low"))
+        assertEquals(original, replay.claim("models/gemini-4-argon-low")?.record)
+        assertNull(replay.claim(MODEL))
+        assertEquals(2, validated)
+        assertEquals("idle", replay.status()["state"].text)
+    }
+
+    @Test fun cancellationAndReplacementAreExplicit() {
+        val first = record()
+        val second = record(model = "pg-gemini-4-hydrogen-low")
+        val records = mapOf(first.id to first, second.id to second)
+        val replay = WindowsArmedReplay({ records.getValue(it) }, {})
+        replay.arm(first.id); replay.arm(second.id)
+        assertNull(replay.claim(MODEL))
+        assertEquals(second, replay.claim(second.model)?.record)
+        replay.arm(first.id)
+        assertEquals("idle", replay.cancel()["state"].text)
+        assertNull(replay.claim(MODEL))
+    }
+
+    @Test fun missingChangedOrIncompleteResultsNeverFallThroughAsNewGeneration() {
+        val original = record()
+        var stored: WindowsResultRecord? = original
+        val replay = WindowsArmedReplay({ stored ?: throw GatewayFailure(404, "synthetic missing result") }, {})
+        replay.arm(original.id); stored = null
+        assertEquals(404, assertFailsWith<GatewayFailure> { replay.claim(MODEL) }.status)
+        assertEquals("idle", replay.status()["state"].text)
+        stored = original; replay.arm(original.id); stored = original.copy(native = native("changed synthetic text"))
+        assertEquals(409, assertFailsWith<GatewayFailure> { replay.claim(MODEL) }.status)
+        stored = original.copy(complete = false)
+        assertEquals(409, assertFailsWith<GatewayFailure> { replay.arm(original.id) }.status)
+    }
+
+    @Test fun concurrentClaimsHaveExactlyOneWinner() {
+        val original = record()
+        val replay = WindowsArmedReplay({ original }, {})
+        replay.arm(original.id)
+        val executor = Executors.newFixedThreadPool(8)
+        try {
+            val winners = executor.invokeAll((1..40).map { Callable { replay.claim(MODEL) != null } }).count { it.get() }
+            assertEquals(1, winners)
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test fun nativeReplayPreservesAllPartsAndMetadataWithZeroCurrentUsage() {
+        val original = record()
+        val payload = WindowsReplayDelivery.nativePayload(original.native)
+        assertEquals(original.native - "usageMetadata", payload - "usageMetadata")
+        assertEquals(0L, payload["usageMetadata"]["totalTokenCount"].long)
+        assertEquals(91L, original.native["usageMetadata"]["totalTokenCount"].long)
+    }
+
+    @Test fun toolAndJsonCompatibilityDoesNotBindConversationOrStreamMode() {
+        val original = request()
+        for (field in listOf("tools", "tool_choice", "functions", "function_call", "parallel_tool_calls", "response_format", "json_schema")) {
+            val changed = JsonObject(original + (field to buildJsonObject { put("synthetic", field) }))
+            assertEquals(409, assertFailsWith<GatewayFailure> { requireWindowsReplayRequestCompatible(original, changed) }.status, field)
+        }
+        val differentConversation = JsonObject(original + mapOf("messages" to buildJsonArray {
+            add(buildJsonObject { put("role", "user"); put("content", "different synthetic conversation") })
+        }, "stream" to JsonPrimitive(true)))
+        requireWindowsReplayRequestCompatible(original, differentConversation)
+    }
+
+    @Test fun nativeJsonSchemaAndToolAliasesCompareWithoutBindingOtherGenerationSettings() {
+        val saved = buildJsonObject {
+            put("generationConfig", buildJsonObject {
+                put("responseMimeType", "application/json"); put("responseSchema", buildJsonObject { put("type", "object") }); put("temperature", 1)
+            })
+            put("toolConfig", buildJsonObject { put("synthetic", true) })
+        }
+        val same = buildJsonObject {
+            put("generation_config", buildJsonObject {
+                put("response_mime_type", "application/json"); put("response_schema", buildJsonObject { put("type", "object") }); put("temperature", 0)
+            })
+            put("tool_config", buildJsonObject { put("synthetic", true) })
+        }
+        requireWindowsReplayRequestCompatible(saved, same)
+        val changed = JsonObject(same + ("generation_config" to buildJsonObject {
+            put("response_mime_type", "text/plain"); put("response_schema", buildJsonObject { put("type", "object") })
+        }))
+        assertEquals(409, assertFailsWith<GatewayFailure> { requireWindowsReplayRequestCompatible(saved, changed) }.status)
+    }
+
+    @Test fun multipleOpenAiCandidatesAreRejectedRatherThanSilentlyTakingTheFirst() {
+        val original = record()
+        val candidate = original.native["candidates"].items.single()
+        val multiple = original.copy(native = JsonObject(original.native + ("candidates" to JsonArray(listOf(candidate, candidate)))))
+        assertEquals(409, assertFailsWith<GatewayFailure> { WindowsReplayDelivery.requireCompatible(multiple, ApiProtocol.OPENAI, request()) }.status)
+        assertEquals(409, assertFailsWith<GatewayFailure> { WindowsReplayDelivery.requireCompatible(original, ApiProtocol.OPENAI, JsonObject(request() + ("n" to JsonPrimitive(2)))) }.status)
+        WindowsReplayDelivery.requireCompatible(multiple, ApiProtocol.GEMINI, request())
+    }
+
+    private suspend fun seed(store: WindowsResultStore, original: WindowsResultRecord = record()): WindowsResultRecord {
+        val writer = store.begin(original.id, original.protocol, original.request, ModelSpec(original.model, original.upstreamModel))
+        writer.wrap(ByteArrayInputStream("synthetic complete raw bytes".toByteArray())).use { it.readBytes() }
+        val chunk = WindowsReplayDelivery.chunk(original.native).copy(usage = Usage(input = 11, output = 80, total = 91))
+        writer.chunk(chunk); writer.delivered(chunk)
+        return writer.finish(InvocationStatus.SUCCESS, 200, null)
+    }
+
+    private class Fixture(val root: Path, val port: Int, val key: String, val runtime: WindowsRuntime, val store: WindowsResultStore) {
+        val client = HttpClient.newHttpClient()
+        fun post(path: String, body: JsonObject, management: Boolean = false): HttpResponse<String> {
+            val builder = HttpRequest.newBuilder(URI("http://127.0.0.1:$port$path"))
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+            if (management) builder.header("X-GGW-Management", "1") else builder.header("Authorization", "Bearer $key")
+            return client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+        }
+        fun arm(id: String, kinds: JsonElement? = null) = post("/__ggw/replay/arm", buildJsonObject {
+            put("resultId", id); kinds?.let { put("kinds", it) }
+        }, management = true)
+    }
+
+    private fun http(block: suspend (Fixture) -> Unit): Unit = runBlocking {
+        val root = Files.createTempDirectory("gg-armed-replay-synthetic-")
+        val port = ServerSocket(0).use { it.localPort }
+        val initial = WindowsPreferences(config = WindowsRuntimeConfig(port = port, proxyUrl = "http://127.0.0.1:9"))
+        WindowsPreferencesStore(root).save(initial)
+        val runtime = WindowsRuntime(root)
+        val hooks = WindowsManagementHooks(runtime, root)
+        try {
+            runtime.start(hooks)
+            block(Fixture(root, port, initial.gateway.config.apiKey, runtime, hooks.store))
+        } finally {
+            runtime.close()
+            Files.walk(root).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
+        }
+    }
+
+    @Test fun ordinaryOpenAiRequestClaimsBeforeCatalogOrSignerAndHasZeroUsage(): Unit = http { fixture ->
+        val original = seed(fixture.store)
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        val result = fixture.post("/v1/chat/completions", request())
+        assertEquals(200, result.statusCode(), result.body())
+        assertEquals("true", result.headers().firstValue("X-GGW-Replay").orElse(""))
+        val payload = Json.parseToJsonElement(result.body())
+        assertEquals("synthetic response", payload["choices"][0]["message"]["content"].text)
+        assertEquals("synthetic thought", payload["choices"][0]["message"]["reasoning_content"].text)
+        assertEquals("synthetic_tool", payload["choices"][0]["message"]["tool_calls"][0]["function"]["name"].text)
+        assertEquals("https://example.test/source", payload["choices"][0]["message"]["annotations"][0]["url_citation"]["url"].text)
+        assertEquals(9, payload["choices"][0]["message"]["annotations"][0]["url_citation"]["end_index"].integer)
+        assertEquals(0L, payload["usage"]["total_tokens"].long)
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+        assertNotEquals(200, fixture.post("/v1/chat/completions", request()).statusCode())
+    }
+
+    @Test fun oneHistoricalResultCanReplayRepeatedlyInOpenAiSseAndGeminiArrayOrSse(): Unit = http { fixture ->
+        val original = seed(fixture.store)
+        val newer = seed(fixture.store)
+        assertNotEquals(original.id, newer.id)
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        val stream = fixture.post("/v1/chat/completions", request(stream = true))
+        assertEquals(200, stream.statusCode(), stream.body())
+        assertEquals(original.id, stream.headers().firstValue("X-GGW-Replay-Result").orElse(""))
+        assertTrue(stream.body().endsWith("data: [DONE]\n\n"))
+        val frames = stream.body().lineSequence().filter { it.startsWith("data: {") }.map { Json.parseToJsonElement(it.removePrefix("data: ")) }.toList()
+        assertTrue(frames.any { it["choices"].items.any { choice -> choice["delta"]["reasoning_content"].text == "synthetic thought" } })
+        assertTrue(frames.any { it["choices"].items.any { choice -> choice["delta"]["annotations"][0]["url_citation"]["url"].text == "https://example.test/source" } })
+        assertTrue(frames.any { it["usage"]["total_tokens"].long == 0L })
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        val array = fixture.post("/v1beta/models/gemini-4-argon-low:streamGenerateContent", buildJsonObject {})
+        assertEquals(200, array.statusCode(), array.body())
+        assertEquals(original.id, array.headers().firstValue("X-GGW-Replay-Result").orElse(""))
+        assertEquals(0L, Json.parseToJsonElement(array.body()).jsonArray.single()["usageMetadata"]["totalTokenCount"].long)
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        val sse = fixture.post("/v1beta/models/gemini-4-argon-low:streamGenerateContent?alt=sse", buildJsonObject {})
+        assertEquals(200, sse.statusCode(), sse.body())
+        assertEquals(original.id, sse.headers().firstValue("X-GGW-Replay-Result").orElse(""))
+        assertTrue(sse.body().startsWith("data: {"))
+        assertFalse(sse.body().contains("[DONE]"))
+        assertEquals(setOf(original.id, newer.id), fixture.store.list().map { it["id"].text }.toSet())
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun unrelatedModelDoesNotConsumeAndDeletedRecordFailsLocally(): Unit = http { fixture ->
+        val original = seed(fixture.store)
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        assertNotEquals(200, fixture.post("/v1/chat/completions", request("pg-synthetic-other-model")).statusCode())
+        assertEquals(200, fixture.post("/v1/chat/completions", request()).statusCode())
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        Files.walk(fixture.root.resolve("results").resolve(original.id)).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
+        assertEquals(404, fixture.post("/v1/chat/completions", request()).statusCode())
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun selectedReplayPreservesPartOrderAcrossBothProtocolsAndLeavesTheArchiveIntact(): Unit = http { fixture ->
+        val tail = listOf(
+            buildJsonObject { put("thought", true); put("text", "second thought") },
+            buildJsonObject { put("text", """{"answer":42}""") },
+        )
+        val saved = seed(fixture.store, record().copy(native = native(tail = tail)))
+        val parts = saved.native["candidates"][0]["content"]["parts"].items
+        val expected = listOf(parts[1], parts[2], parts[4])
+        val kinds = buildJsonArray { add("tools"); add("text") }
+        val base = "/v1beta/models/gemini-4-argon-low:"
+        for (route in listOf("generateContent", "streamGenerateContent", "streamGenerateContent?alt=sse")) {
+            assertEquals(200, fixture.arm(saved.id, kinds).statusCode())
+            val reply = fixture.post(base + route, buildJsonObject {})
+            assertEquals(200, reply.statusCode(), reply.body())
+            val body = Json.parseToJsonElement(reply.body().removePrefix("data: ").trim())
+            val native = if (body is JsonArray) body.single() else body
+            val candidate = native["candidates"][0]
+            assertEquals(expected, candidate["content"]["parts"].items)
+            assertEquals(0, candidate["groundingMetadata"]["groundingSupports"][0]["segment"]["partIndex"].integer)
+            assertEquals(0L, native["usageMetadata"]["totalTokenCount"].long)
+        }
+
+        assertEquals(200, fixture.arm(saved.id, JsonArray(kinds.reversed())).statusCode())
+        val stream = fixture.post("/v1/chat/completions", request(stream = true))
+        assertEquals(200, stream.statusCode(), stream.body())
+        val deltas = stream.body().lineSequence().filter { it.startsWith("data: {") }
+            .mapNotNull { Json.parseToJsonElement(it.removePrefix("data: "))["choices"][0]["delta"] }.toList()
+        val output = deltas.mapNotNull { delta ->
+            val tool = delta["tool_calls"][0]
+            if (tool != null) {
+                assertEquals("synthetic-call-id", tool["id"].text)
+                assertEquals(parts[2]["functionCall"]["args"], Json.parseToJsonElement(tool["function"]["arguments"].text!!))
+                tool["function"]["name"].text
+            } else delta["content"].text?.takeIf { it.isNotEmpty() }
+        }
+        assertEquals(listOf("synthetic response", "synthetic_tool", """{"answer":42}"""), output)
+        assertTrue(deltas.none { it["reasoning_content"] != null })
+
+        assertEquals(200, fixture.arm(saved.id, buildJsonArray { add("thought") }).statusCode())
+        val ordinary = fixture.post("/v1/chat/completions", request())
+        assertEquals(200, ordinary.statusCode(), ordinary.body())
+        val message = Json.parseToJsonElement(ordinary.body())["choices"][0]["message"]
+        assertEquals("synthetic thoughtsecond thought", message["reasoning_content"].text)
+        assertTrue(message["content"].text.isNullOrEmpty())
+        assertNull(message["tool_calls"])
+        assertEquals(saved, fixture.store.read(saved.id))
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun selectedCitationsStayOnTheSecondTextAfterRemovingATool(): Unit = http { fixture ->
+        val tail = listOf(buildJsonObject { put("text", "后界") })
+        val saved = seed(fixture.store, record().copy(native = native("前😀", tail, citedPart = 3, citedText = "后界", finishMessage = "synthetic finish")))
+        for (stream in listOf(false, true)) {
+            assertEquals(200, fixture.arm(saved.id, buildJsonArray { add("text") }).statusCode())
+            val reply = fixture.post("/v1/chat/completions", request(stream = stream))
+            assertEquals(200, reply.statusCode(), reply.body())
+            val messages = if (stream) reply.body().lineSequence().filter { it.startsWith("data: {") }
+                .mapNotNull { Json.parseToJsonElement(it.removePrefix("data: "))["choices"][0]["delta"] }.toList()
+            else listOf(Json.parseToJsonElement(reply.body())["choices"][0]["message"]!!)
+            assertEquals("前😀后界", messages.mapNotNull { it["content"].text }.joinToString(""))
+            val citation = messages.flatMap { it["annotations"].items }.single()["url_citation"]
+            assertEquals(2, citation["start_index"].integer)
+            assertEquals(4, citation["end_index"].integer)
+
+            assertEquals(200, fixture.arm(saved.id, buildJsonArray { add("thought") }).statusCode())
+            val thought = fixture.post("/v1/chat/completions", request(stream = stream))
+            assertEquals(200, thought.statusCode(), thought.body())
+            assertFalse(thought.body().contains("synthetic finish"))
+            assertFalse(thought.body().contains("url_citation"))
+        }
+    }
+
+    @Test fun badSelectionsDoNotReplaceAPendingReplayAndOpenAiCannotSilentlyDropToolResponses(): Unit = http { fixture ->
+        val toolResult = buildJsonObject {
+            put("functionResponse", buildJsonObject { put("name", "synthetic_tool"); put("response", buildJsonObject { put("ok", true) }) })
+        }
+        val saved = seed(fixture.store, record().copy(native = native(text = "", tail = listOf(toolResult))))
+        val tools = buildJsonArray { add("tools") }
+        assertEquals(200, fixture.arm(saved.id, tools).statusCode())
+        for (invalid in listOf(JsonNull, JsonPrimitive("text"), buildJsonArray {}, buildJsonArray { add("export") },
+            buildJsonArray { add("tools"); add("tools") }, buildJsonArray { add(1) })) {
+            assertEquals(400, fixture.arm(saved.id, invalid).statusCode())
+        }
+        assertEquals(409, fixture.arm(saved.id, buildJsonArray { add("text") }).statusCode())
+        val gemini = fixture.post("/v1beta/models/gemini-4-argon-low:generateContent", buildJsonObject {})
+        assertEquals(200, gemini.statusCode(), gemini.body())
+        val candidate = Json.parseToJsonElement(gemini.body())["candidates"][0]
+        assertEquals(listOf(saved.native["candidates"][0]["content"]["parts"][2], toolResult), candidate["content"]["parts"].items)
+        assertNull(candidate["groundingMetadata"])
+        assertEquals(200, fixture.arm(saved.id, tools).statusCode())
+        val rejected = fixture.post("/v1/chat/completions", request(stream = true))
+        assertEquals(409, rejected.statusCode(), rejected.body())
+        assertNotEquals("true", rejected.headers().firstValue("X-GGW-Replay").orElse(""))
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun missingBlankAndNonStringOpenAiModelsDoNotConsumeTheDefaultModel(): Unit = http { fixture ->
+        val defaultModel = "pg-${Playground.BOOTSTRAP_MODEL}"
+        val original = seed(fixture.store, record(model = defaultModel))
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        val withoutModel = request(defaultModel) - "model"
+        for (model in listOf<JsonElement?>(null, JsonNull, JsonPrimitive("  "), JsonPrimitive(123), JsonPrimitive(true), buildJsonObject {})) {
+            val invalid = JsonObject(if (model == null) withoutModel else withoutModel + ("model" to model))
+            assertNotEquals("true", fixture.post("/v1/chat/completions", invalid).headers().firstValue("X-GGW-Replay").orElse(""))
+        }
+        assertEquals(200, fixture.post("/v1/chat/completions", request(defaultModel)).statusCode())
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun incompatibleSameModelRequestsFailLocallyWithoutGenerating(): Unit = http { fixture ->
+        for (field in listOf("tools", "response_format", "generationConfig")) {
+            val saved = JsonObject(request() + (field to buildJsonObject {
+                if (field == "generationConfig") put("responseSchema", buildJsonObject { put("type", "object") })
+                else put("synthetic", true)
+            }))
+            val original = seed(fixture.store, record(savedRequest = saved))
+            assertEquals(200, fixture.arm(original.id).statusCode())
+            assertEquals(409, fixture.post("/v1/chat/completions", request()).statusCode(), field)
+        }
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun multiCandidateOpenAiRequestFailsLocallyBeforeHeadersAreCommitted(): Unit = http { fixture ->
+        val original = seed(fixture.store)
+        assertEquals(200, fixture.arm(original.id).statusCode())
+        val result = fixture.post("/v1/chat/completions", JsonObject(request() + ("n" to JsonPrimitive(2))))
+        assertEquals(409, result.statusCode(), result.body())
+        assertNotEquals("true", result.headers().firstValue("X-GGW-Replay").orElse(""))
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    companion object {
+        private const val MODEL = "pg-gemini-4-argon-low"
+        private fun native(text: String = "synthetic response", tail: List<JsonObject> = emptyList(),
+            citedPart: Int = 1, citedText: String = "synthetic", finishMessage: String? = null) = buildJsonObject {
+            put("candidates", buildJsonArray { add(buildJsonObject {
+                put("content", buildJsonObject { put("role", "model"); put("parts", buildJsonArray {
+                    add(buildJsonObject { put("text", "synthetic thought"); put("thought", true); put("thoughtSignature", "synthetic-thought-signature") })
+                    add(buildJsonObject { put("text", text) })
+                    add(buildJsonObject { put("functionCall", buildJsonObject {
+                        put("name", "synthetic_tool"); put("id", "synthetic-call-id"); put("args", buildJsonObject { put("value", 7) })
+                    }); put("thoughtSignature", "synthetic-tool-signature") })
+                    tail.forEach { add(it) }
+                }) })
+                put("finishReason", "STOP"); put("index", 0)
+                finishMessage?.let { put("finishMessage", it) }
+                put("groundingMetadata", buildJsonObject {
+                    put("syntheticMetadata", true)
+                    put("groundingChunks", buildJsonArray { add(buildJsonObject { put("web", buildJsonObject {
+                        put("uri", "https://example.test/source"); put("title", "Synthetic source")
+                    }) }) })
+                    put("groundingSupports", buildJsonArray { add(buildJsonObject {
+                        put("segment", buildJsonObject {
+                            put("partIndex", citedPart); put("startIndex", 0); put("endIndex", citedText.toByteArray().size); put("text", citedText)
+                        })
+                        put("groundingChunkIndices", buildJsonArray { add(0) })
+                    }) })
+                })
+            }) })
+            put("usageMetadata", Usage(input = 11, output = 80, total = 91).json())
+            put("responseId", "synthetic-response-id")
+        }
+    }
+}

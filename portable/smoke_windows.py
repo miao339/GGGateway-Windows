@@ -1,0 +1,80 @@
+"""Run Start.bat from the final ZIP on an unused Windows loopback port 2333."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import build_opener, ProxyHandler, Request
+from zipfile import ZipFile
+
+BASE = "http://127.0.0.1:2333"
+HTTP = build_opener(ProxyHandler({}))
+
+def read(path):
+    request = Request(BASE + path, headers={"X-GGW-Management": "1"})
+    with HTTP.open(request, timeout=3) as response:
+        return response.read()
+
+def ensure(condition, description):
+    if not condition:
+        raise RuntimeError(description)
+
+def exercise(archive_path):
+    ensure(os.name == "nt", "The portable launcher must be tested on Windows")
+    with socket.socket() as sock:
+        ensure(sock.connect_ex(("127.0.0.1", 2333)) != 0, "Port 2333 is already occupied")
+    with tempfile.TemporaryDirectory(prefix="GGGateway clean ") as tmp:
+        work = Path(tmp)
+        destination = work / "全新 副本"
+        with ZipFile(archive_path) as package:
+            for item in package.namelist():
+                parts = item.split("/")
+                ensure(parts[0] == "GGGateway-2333" and ".." not in parts, "Unexpected archive root")
+                ensure(parts[1].casefold() not in {"data", ".git", ".env"}, "Archive contains local state")
+            package.extractall(destination)
+        app = destination / "GGGateway-2333"
+        ensure(not (app / "data").exists(), "Bundle contains existing data")
+        process = subprocess.Popen(
+            'cmd.exe /d /c call "%GGW_SMOKE_START%" --no-browser',
+            cwd=work, env={**os.environ, "GGW_SMOKE_START": str(app / "Start.bat")},
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                ensure(process.poll() is None, "Portable launcher exited before serving")
+                try:
+                    if json.loads(read("/health")).get("ok"):
+                        break
+                except (OSError, URLError):
+                    pass
+                time.sleep(0.3)
+            else:
+                raise RuntimeError("Portable gateway did not become healthy")
+            page = read("/").decode("utf-8")
+            ensure("GGGateway" in page and "v0.1.0-preview.1" in page, "Wrong management page or missing source link")
+            status = json.loads(read("/__ggw/status"))
+            ensure(status["phase"] == "RUNNING" and status["baseUrl"] == BASE + "/v1", "Incorrect service address or phase")
+            ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")
+            results = json.loads(read("/__ggw/results?page=1"))
+            ensure(results["total"] == 0 and results["pageSize"] == 10, "Unexpected initial history")
+            ensure(results["maxStorageBytes"] == 50_000_000, "Unexpected record limit")
+            ensure((app / "data").is_dir() and not (work / "data").exists(), "Data is not local to the extracted copy")
+            try:
+                read("/v1/models")
+            except HTTPError as error:
+                ensure(error.code == 401, "Unexpected response for an unauthenticated API request")
+            else:
+                raise RuntimeError("Unauthenticated model listing unexpectedly succeeded")
+        finally:
+            if process.poll() is None:
+                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=True)
+            process.wait(timeout=20)
+    print("Extracted ZIP passed the Windows clean-install and API checks")
+
+if __name__ == "__main__":
+    exercise(Path(sys.argv[1]))
