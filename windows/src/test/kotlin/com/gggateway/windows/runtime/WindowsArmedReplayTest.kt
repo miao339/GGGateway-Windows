@@ -26,90 +26,6 @@ class WindowsArmedReplayTest {
         WindowsResultRecord(id, "2026-12-08T00:00:00Z", model, CatalogModel("gemini-4-argon"), ApiProtocol.OPENAI,
             savedRequest, InvocationStatus.SUCCESS.name, true, native(), listOf(buildJsonObject { put("synthetic", true) }), emptyList())
 
-    @Test fun replayProgressTracksOnlyTheMatchingDeliveryAndRequiresACompletedWrite(): Unit = runBlocking {
-        val saved = record()
-        val replay = WindowsArmedReplay({ saved }, {})
-        fun arm(): String = assertNotNull(replay.arm(saved.id)["deliveryId"].text)
-        fun outcome(id: String) = replay.progress.value["receipts"][id].text
-        val cancelled = arm()
-        assertEquals(setOf("oneShot", "state", "resultId", "model"), replay.status().keys)
-        replay.cancel()
-        assertNull(outcome(cancelled))
-        val sending = arm()
-        assertFalse(replay.deliverMatching("unrelated-model") { fail("Wrong model") })
-        assertEquals(sending, replay.progress.value["deliveryId"].text)
-        var next = ""
-        replay.deliverMatching(MODEL) {
-            assertEquals(sending, replay.progress.value["sending"].items.single()["deliveryId"].text)
-            assertNull(outcome(sending))
-            next = arm()
-            assertNotEquals(sending, next)
-            assertEquals(next, replay.progress.value["deliveryId"].text)
-            true
-        }
-        assertEquals("completed", outcome(sending))
-        assertEquals(next, replay.progress.value["deliveryId"].text)
-        replay.deliverMatching(MODEL) { false }
-        assertEquals("failed", outcome(next))
-        val aborted = arm()
-        assertFailsWith<kotlinx.coroutines.CancellationException> {
-            replay.deliverMatching(MODEL) { throw kotlinx.coroutines.CancellationException("local close") }
-        }
-        assertEquals("cancelled", outcome(aborted))
-        val failed = arm()
-        assertFailsWith<java.io.IOException> {
-            replay.deliverMatching(MODEL) { throw java.io.IOException("synthetic failure") }
-        }
-        assertEquals("failed", outcome(failed))
-        assertTrue(replay.progress.value["sending"].items.isEmpty())
-        repeat(18) { arm(); replay.deliverMatching(MODEL) { true } }
-        assertEquals(16, replay.progress.value["receipts"]!!.jsonObject.size)
-        assertNull(outcome(sending))
-        assertEquals(setOf("oneShot", "state"), replay.status().keys)
-        assertFalse(replay.progress.value.toString().contains(saved.id))
-        assertFalse(replay.progress.value.toString().contains("synthetic"))
-    }
-
-    @Test fun managementProgressWakesForReplayAndNeverTreatsConsumedAsSuccess(): Unit = http { fixture ->
-        fun progress(after: String? = null): java.util.concurrent.CompletableFuture<HttpResponse<String>> {
-            val route = "/__ggw/progress" + (after?.let { "?after=$it" } ?: "")
-            return fixture.client.sendAsync(HttpRequest.newBuilder(URI("http://127.0.0.1:${fixture.port}$route"))
-                .header("X-GGW-Management", "1").GET().build(), HttpResponse.BodyHandlers.ofString())
-        }
-        fun read(next: java.util.concurrent.CompletableFuture<HttpResponse<String>>): JsonObject {
-            val response = next.get(5, java.util.concurrent.TimeUnit.SECONDS)
-            assertEquals(200, response.statusCode())
-            for (excluded in listOf("synthetic input", "synthetic response", "synthetic thought", "synthetic_tool", fixture.key))
-                assertFalse(response.body().contains(excluded))
-            return Json.parseToJsonElement(response.body()).jsonObject
-        }
-        val saved = seed(fixture.store)
-        for ((stream, n) in listOf(false to 1, true to 1, false to 2)) {
-            val before = read(progress())
-            val waiting = progress(assertNotNull(before["cursor"].text))
-            val arm = fixture.arm(saved.id, if (stream) buildJsonArray { add("text") } else null)
-            assertEquals(200, arm.statusCode())
-            val id = assertNotNull(Json.parseToJsonElement(arm.body())["deliveryId"].text)
-            val armed = read(waiting)
-            assertEquals(id, armed["replay"]["deliveryId"].text)
-            assertEquals("armed", armed["replay"]["state"].text)
-            val sending = progress(assertNotNull(armed["cursor"].text))
-            val reply = fixture.post("/v1/chat/completions", JsonObject(request(stream = stream) + ("n" to JsonPrimitive(n))))
-            assertEquals(if (n == 1) 200 else 409, reply.statusCode())
-            var result = read(sending)
-            if (result["replay"]["receipts"][id].text == null) {
-                assertEquals(id, result["replay"]["sending"].items.single()["deliveryId"].text)
-                result = read(progress(assertNotNull(result["cursor"].text)))
-            }
-            assertEquals(if (n == 1) "completed" else "failed", result["replay"]["receipts"][id].text)
-            assertEquals(0, result["active"].integer)
-            assertTrue(result["requests"].items.isEmpty())
-            assertTrue(result["replay"]["sending"].items.isEmpty())
-            assertEquals("idle", result["replay"]["state"].text)
-        }
-        assertEquals(1, fixture.store.list().size)
-    }
-
     @Test fun matchingKeepsThinkingSuffixAndOtherModelsDoNotConsume() {
         val original = record()
         var validated = 0
@@ -233,7 +149,8 @@ class WindowsArmedReplayTest {
     private fun http(block: suspend (Fixture) -> Unit): Unit = runBlocking {
         val root = Files.createTempDirectory("gg-armed-replay-synthetic-")
         val port = ServerSocket(0).use { it.localPort }
-        val initial = WindowsPreferences(config = WindowsRuntimeConfig(port = port, proxyUrl = "http://127.0.0.1:9"))
+        val initial = WindowsPreferences(config = WindowsRuntimeConfig(port = port, proxyUrl = "http://127.0.0.1:9",
+            signerExecutable = root.resolve("not-a-real-signer.exe").toString()))
         WindowsPreferencesStore(root).save(initial)
         val runtime = WindowsRuntime(root)
         val hooks = WindowsManagementHooks(runtime, root)
@@ -244,6 +161,91 @@ class WindowsArmedReplayTest {
             runtime.close()
             Files.walk(root).use { paths -> paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists) }
         }
+    }
+
+    @Test fun replayProgressTracksOnlyTheMatchingDeliveryAndRequiresACompletedWrite(): Unit = runBlocking {
+        val saved = record()
+        val replay = WindowsArmedReplay({ saved }, {})
+        fun arm(): String = assertNotNull(replay.arm(saved.id)["deliveryId"].text)
+        fun outcome(id: String) = replay.progress.value["receipts"][id].text
+        val cancelled = arm()
+        assertEquals(setOf("oneShot", "state", "resultId", "model"), replay.status().keys)
+        replay.cancel()
+        assertNull(outcome(cancelled))
+        val sending = arm()
+        assertFalse(replay.deliverMatching("unrelated-model") { fail("Wrong model") })
+        assertEquals(sending, replay.progress.value["deliveryId"].text)
+        var next = ""
+        replay.deliverMatching(MODEL) {
+            assertEquals(sending, replay.progress.value["sending"].items.single()["deliveryId"].text)
+            assertNull(outcome(sending))
+            next = arm()
+            assertNotEquals(sending, next)
+            assertEquals(next, replay.progress.value["deliveryId"].text)
+            true
+        }
+        assertEquals("completed", outcome(sending))
+        assertEquals(next, replay.progress.value["deliveryId"].text)
+        replay.deliverMatching(MODEL) { false }
+        assertEquals("failed", outcome(next))
+        val aborted = arm()
+        assertFailsWith<kotlinx.coroutines.CancellationException> {
+            replay.deliverMatching(MODEL) { throw kotlinx.coroutines.CancellationException("local close") }
+        }
+        assertEquals("cancelled", outcome(aborted))
+        val failed = arm()
+        assertFailsWith<java.io.IOException> {
+            replay.deliverMatching(MODEL) { throw java.io.IOException("synthetic failure") }
+        }
+        assertEquals("failed", outcome(failed))
+        assertTrue(replay.progress.value["sending"].items.isEmpty())
+        repeat(18) { arm(); replay.deliverMatching(MODEL) { true } }
+        assertEquals(16, replay.progress.value["receipts"]!!.jsonObject.size)
+        assertNull(outcome(sending))
+        assertEquals(setOf("oneShot", "state"), replay.status().keys)
+        assertFalse(replay.progress.value.toString().contains(saved.id))
+        assertFalse(replay.progress.value.toString().contains("synthetic"))
+    }
+
+    @Test fun managementProgressWakesForReplayAndNeverTreatsConsumedAsSuccess(): Unit = http { fixture ->
+        fun progress(after: String? = null): java.util.concurrent.CompletableFuture<HttpResponse<String>> {
+            val route = "/__ggw/progress" + (after?.let { "?after=$it" } ?: "")
+            return fixture.client.sendAsync(HttpRequest.newBuilder(URI("http://127.0.0.1:${fixture.port}$route"))
+                .header("X-GGW-Management", "1").GET().build(), HttpResponse.BodyHandlers.ofString())
+        }
+        fun read(next: java.util.concurrent.CompletableFuture<HttpResponse<String>>): JsonObject {
+            val response = next.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals(200, response.statusCode())
+            for (secret in listOf("synthetic input", "synthetic response", "synthetic thought", "synthetic_tool", fixture.key))
+                assertFalse(response.body().contains(secret))
+            return Json.parseToJsonElement(response.body()).jsonObject
+        }
+        val saved = seed(fixture.store)
+        for ((stream, n) in listOf(false to 1, true to 1, false to 2)) {
+            val before = read(progress())
+            val waiting = progress(assertNotNull(before["cursor"].text))
+            val arm = fixture.arm(saved.id, if (stream) buildJsonArray { add("text") } else null)
+            assertEquals(200, arm.statusCode())
+            val id = assertNotNull(Json.parseToJsonElement(arm.body())["deliveryId"].text)
+            val armed = read(waiting)
+            assertEquals(id, armed["replay"]["deliveryId"].text)
+            assertEquals("armed", armed["replay"]["state"].text)
+            val sending = progress(assertNotNull(armed["cursor"].text))
+            val reply = fixture.post("/v1/chat/completions", JsonObject(request(stream = stream) + ("n" to JsonPrimitive(n))))
+            assertEquals(if (n == 1) 200 else 409, reply.statusCode())
+            var result = read(sending)
+            if (result["replay"]["receipts"][id].text == null) {
+                assertEquals(id, result["replay"]["sending"].items.single()["deliveryId"].text)
+                result = read(progress(assertNotNull(result["cursor"].text)))
+            }
+            assertEquals(if (n == 1) "completed" else "failed", result["replay"]["receipts"][id].text)
+            assertEquals(0, result["active"].integer)
+            assertTrue(result["requests"].items.isEmpty())
+            assertTrue(result["replay"]["sending"].items.isEmpty())
+            assertEquals("idle", result["replay"]["state"].text)
+        }
+        assertEquals(1, fixture.store.list().size)
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
     }
 
     @Test fun ordinaryOpenAiRequestClaimsBeforeCatalogOrSignerAndHasZeroUsage(): Unit = http { fixture ->

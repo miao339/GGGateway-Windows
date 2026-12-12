@@ -202,11 +202,12 @@ internal class WindowsRuntime(
                 })
             cookieRotator = WindowsCookieRotator(networkHttp, maintenanceClock)
             /*
-             * 签名器（waa-signer）自己会探测代理：空值时依次读 AISTUDIO_PROXY/HTTPS_PROXY/HTTP_PROXY/ALL_PROXY，
-             * 再探测 7890/7897/10808/10809/2080 这些常见本地端口。所以：
-             *   auto   -> 传空串，交给签名器自己探测（TUN 用户探测不到就直连，正确）
-             *   manual -> 传配置地址，强制它走这个代理
-             *   direct -> 传一个不可能的地址会让它失败，因此改为显式清空相关环境变量并保持空串
+             * 签名器自带网络栈，不会读系统代理。它自己在 -proxy 为空时会读
+             * AISTUDIO_PROXY / HTTPS_PROXY / HTTP_PROXY / ALL_PROXY，再探测
+             * 7890 / 7897 / 10808 / 10809 / 2080 这些常见本地端口。所以：
+             *   auto   -> 传解析结果；解析不到就传空串交给它自己探测（TUN 用户探测不到即直连）
+             *   manual -> 传配置地址
+             *   direct -> 传空串并清掉它的环境变量来源，确保真的直连
              */
             val signerProxyArg = when (loaded.config.resolvedProxyMode()) {
                 ProxyMode.MANUAL -> loaded.config.proxyUrl
@@ -224,7 +225,6 @@ internal class WindowsRuntime(
                         "-state-dir", signerState.toString(),
                     ),
                     directory = root,
-                    // direct 模式要让签名器也直连：清掉它的环境变量探测来源。
                     clearProxyEnv = loaded.config.resolvedProxyMode() == ProxyMode.DIRECT,
                 )
             }.also { ownedChannels = it }

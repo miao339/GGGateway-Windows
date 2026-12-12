@@ -1,5 +1,4 @@
 <!doctype html>
-<!-- 2026-12-12: 修改管理页排版、记录和请求状态显示及前端刷新逻辑。沿用仓库 AGPL-3.0 许可及原作者声明。 -->
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -52,7 +51,7 @@
      --ink:#282925;--muted:#67685e;--sub:#78786d;--line:#dcd9cd;--edge:#cbc8ba;--rule:#959588;
      --accent:#954332;--tint:#f6ebe0;--green:#296857;--mint:#e9f0e8;
      --amber:#875c1e;--sand:#f6edd9;--violet:#516686;--iris:#e6eaf0;
-     --red:#a0372b;--blush:#f6e5dc;--shadow:none;--bar:76px;
+     --red:#a0372b;--blush:#f6e5dc;--shadow:none;--bar:63px;
     }
     :root[data-theme=dark]{
      --page:#20211f;--surface:#252622;--sidepaper:#242520;--soft:#2d2e29;
@@ -61,7 +60,7 @@
      --amber:#e6ba76;--sand:#393326;--violet:#a0bddf;--iris:#263645;--red:#ffa190;--blush:#462f29;
     }
     :root {
-      color-scheme: light; --gutter: clamp(20px,2.7vw,46px); --radius: 5px;
+      color-scheme: light; --side: 259px; --gutter: clamp(20px,2.7vw,46px); --radius: 5px;
       --paper: var(--page); --accent-dark: var(--accent); --accent-soft: var(--tint);
       --good: var(--green); --good-bg: var(--mint); --amber-soft: var(--sand);
       --control-bg: var(--surface); --control-border: var(--edge); --hover: var(--soft);
@@ -89,19 +88,19 @@
       --tier-ultra-bg: #3c2d4e;
     }
     html { scroll-padding-top: calc(var(--bar) + var(--shelf-height, 0px) + 12px); }
-    :root { --masthead: var(--surface); color: var(--ink); background: var(--paper); font: 14px/1.55 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif; }
-    h1,h2,h3 { font-family: var(--serif); letter-spacing: .045em; }
-    #phase[data-kind=ok] { color: var(--green); }
-    #phase[data-kind=error] { color: var(--red); }
     *, *::before, *::after { box-sizing: border-box; }
-    body { margin: 0; }
+    body{margin:0;font:14px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums;background:var(--page);color:var(--ink);-webkit-font-smoothing:antialiased}
+    body { letter-spacing: .01em; }
+    body, header, aside, button, input, .record-row, .record-body, .progress-row, dialog, summary {
+      transition: background-color .22s, color .22s, border-color .22s;
+    }
     button, input, textarea, select { font: inherit; }
     button, a, summary, input, textarea, select, [tabindex] { outline-offset: 3px; }
-    :focus-visible { outline: 3px solid var(--focus); }
+    :focus-visible { outline: 2px solid var(--focus); }
     [hidden] { display: none !important; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     button {
-      color: var(--ink); background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 7px;
+      color: var(--ink); background: var(--control-bg); border: 1px solid var(--control-border); border-radius: 4px;
       padding: 8px 13px; min-height: 40px; cursor: pointer; line-height: 1.35;
       transition: background-color .12s ease, border-color .12s ease;
     }
@@ -110,7 +109,7 @@
     button.small { min-height: 34px; padding: 6px 11px; font-size: 13px; }
     button.quiet { color: var(--muted); border-color: transparent; background: transparent; }
     button.quiet:hover:not(:disabled) { background: var(--hover); border-color: transparent; }
-    button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+    button.primary { background: var(--ink); border-color: var(--ink); color: var(--on-accent); font-weight: 600; }
     button.primary:hover:not(:disabled) { background: var(--accent-dark); border-color: var(--accent-dark); }
     button.danger:hover:not(:disabled), button.account-delete:hover:not(:disabled) { color: var(--ink); background: var(--hover); text-decoration: underline; }
     .subtle { color: var(--muted); font-size: 12px; }
@@ -119,82 +118,107 @@
     .pill { display: inline-block; border-radius: 5px; padding: 2px 7px; font-size: 12px; font-weight: 550; line-height: 1.5; white-space: nowrap; color: var(--muted); background: var(--pill-bg); }
     .pill.good { color: var(--good); background: var(--good-bg); }
     .pill.warning { color: var(--amber); background: var(--amber-soft); }
-    .pill.warning.failed { color: var(--red); background: var(--red-bg); }
+    .pill.failed { color: var(--red); background: var(--red-bg); }
     .account .status-ready { color: var(--account-ready-fg); background: var(--account-ready-bg); }
     .account .tier-free { color: var(--tier-free-fg); background: var(--tier-free-bg); }
     .account .tier-pro { color: var(--tier-pro-fg); background: var(--tier-pro-bg); }
     .account .tier-ultra { color: var(--tier-ultra-fg); background: var(--tier-ultra-bg); }
 
-    .frame { max-width: 1700px; margin-inline: auto; padding-inline: var(--gutter); }
-    .masthead { position: sticky; top: 0; z-index: 8; background: var(--surface); border-bottom: 1px solid var(--edge); }
-    .topbar { display: grid; grid-template-columns: minmax(200px,1fr) minmax(300px,1fr) auto; align-items: center; gap: 22px; min-height: calc(var(--bar) - 1px); padding-block: 8px; }
-    .brand, .health { display: flex; align-items: center; }
-    .brand { gap: 13px; min-width: 0; }
-    .mark { flex: 0 0 26px; height: 31px; position: relative; color: var(--accent); border: 1.5px solid currentColor; border-radius: 2px; }
-    .mark::before { content: ""; position: absolute; left: 5px; inset-block: 0; border-inline-start: 1px solid currentColor; }
-    .mark::after { content: ""; position: absolute; top: 7px; left: 10px; width: 10px; border-top: 1px solid currentColor; box-shadow: 0 5px currentColor, 0 10px currentColor; }
-    .title { min-width: 0; }
-    .title h1 { font: 700 22px/1.2 var(--serif); letter-spacing: -.035em; margin: 0; }
-    .title p { color: var(--muted); margin: 4px 0 0; font-size: 12px; }
-    #baseUrl { font: 12px/1.45 var(--mono); overflow-wrap: anywhere; }
-    #baseUrl:not(:empty)::before { content: " / "; }
-    .overview { margin: 0; display: grid; grid-template-columns: 1.35fr 1fr 1.1fr; gap: 14px; }
-    .overview > div { min-width: 0; border-inline-start: 1px solid var(--line); padding-inline-start: clamp(11px, 1.6vw, 24px); }
-    .overview dt { font-size: 12px; color: var(--muted); }
-    .overview dd { font-size: 21px; line-height: 1.3; font-weight: 650; margin: 3px 0 0; font-variant-numeric: tabular-nums; }
-    .overview #phase { font-size: 16px; line-height: 1.7; }
-    .header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
-    .theme-switch {
-      display: inline-grid; place-items: center; flex: none; min-height: 44px;
-      padding: 0; border: 0; border-radius: 999px; color: var(--muted); background: transparent;
-    }
-    .theme-switch:hover:not(:disabled) { background: transparent; }
+    h1, h2, h3 { margin: 0; font-family: var(--serif); font-weight: 700; }
+    h1 { font-size: 32px; line-height: 1.32; letter-spacing: .065em; }
+    h2 { font-size: 17px; letter-spacing: .055em; }
+    .ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .icon { width: 33px; min-height: 33px; display: inline-grid; place-items: center; border: 0; flex: none; padding: 0; background: transparent; color: var(--muted); }
+    .masthead { position: sticky; top: 0; z-index: 5; height: var(--bar); background: var(--surface); border-bottom: 1px solid var(--edge); }
+    .topbar, .brand, .header-actions, .between, .label, .health, .modal-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .between, .topbar, .modal-head { justify-content: space-between; }
+    .topbar { height: 100%; max-width: 1780px; margin: auto; padding: 0 var(--gutter) 0 25px; }
+    .brand { font: 700 24px Georgia, "Times New Roman", serif; letter-spacing: -.8px; white-space: nowrap; }
+    .logo { color: var(--accent); width: 28px; height: 31px; }
+    .head-label { font: 13px "Segoe UI","Microsoft YaHei", sans-serif; color: var(--muted); letter-spacing: .1em; }
+    .vline { width: 1px; height: 19px; background: var(--line); margin: 0 6px; }
+    .header-actions { gap: 13px; }
+    .local-label { color: var(--accent); border: 1px solid var(--accent-border); border-radius: 2px; padding: 2px 7px; font-size: 11px; letter-spacing: .1em; }
+    .theme-switch { display: inline-grid; place-items: center; padding: 0; min-height: 35px; border: 0; background: none; color: var(--muted); }
     .theme-track {
-      --thumb-size: 26px;
-      position: relative; display: grid; place-items: center;
-      grid-template-columns: repeat(2, var(--thumb-size)); grid-template-rows: var(--thumb-size);
-      padding: 2px; border: 1px solid var(--hover-border); border-radius: 999px; background: var(--control-bg);
+      --thumb-size: 30px; position: relative; display: grid; place-items: center;
+      grid-template-columns: repeat(2, var(--thumb-size)); grid-template-rows: 25px;
+      padding: 2px; border: 1px solid var(--edge); border-radius: 4px;
     }
-    .theme-switch:hover .theme-track { border-color: var(--muted); background: var(--hover); }
     .theme-track::before {
-      content: ""; position: absolute; top: 2px; left: 2px; width: var(--thumb-size); height: var(--thumb-size);
-      border-radius: 50%; background: var(--accent-dark); transform: translateX(100%); transition: transform .22s ease-in-out;
+      content: ""; position: absolute; top: 2px; left: 2px; width: var(--thumb-size); height: 25px;
+      border-radius: 2px; background: var(--soft); transform: translateX(100%); transition: transform .22s;
     }
     [data-theme="dark"] .theme-track::before { transform: translateX(0); }
     .theme-track svg { z-index: 1; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-    [data-theme="dark"] .theme-moon, [data-theme="light"] .theme-sun { color: var(--on-accent); }
-    .health { justify-content: flex-end; gap: 7px; white-space: nowrap; font-size: 12px; color: var(--muted); }
-    .dot { width: 8px; height: 8px; display: inline-block; background: var(--muted); border-radius: 50%; }
-    .dot.good { background: var(--good); }
-    .health button { border-color: var(--hover-border); margin-inline-start: 4px; }
-    .health button:hover:not(:disabled) { border-color: var(--muted); }
-
-    .shell { padding-bottom: 22px; }
-    .workspace { display: grid; grid-template-columns: clamp(246px,21vw,294px) minmax(0,1fr); grid-template-areas: "settings records"; gap: var(--gutter); align-items: start; }
-    .results { grid-area: records; min-width: 0; }
-    .sidebar { grid-area: settings; min-width: 0; position: sticky; top: var(--bar); background: var(--sidepaper); max-height: calc(100dvh - var(--bar)); overflow: auto; scrollbar-width: thin; }
-    .jump-nav { display: none; }
+    [data-theme="dark"] .theme-moon, [data-theme="light"] .theme-sun { color: var(--ink); }
+    .theme-switch:hover:not(:disabled) { background: transparent; }
+    .theme-switch:hover .theme-track { border-color: var(--rule); }
+    #openSidebar, #closeSidebar, #sideMask { display: none; }
+    .workspace { display: grid; grid-template-columns: var(--side) minmax(0,1fr); max-width: 1780px; margin: auto; }
+    .results { min-width: 0; padding: 0 var(--gutter) 40px; }
+    .sidebar {
+      height: calc(100vh - var(--bar)); height: calc(100dvh - var(--bar)); position: sticky; top: var(--bar);
+      min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; background: var(--sidepaper);
+      border-right: 1px solid var(--edge); display: flex; flex-direction: column; gap: 18px; padding: 27px 21px 23px;
+    }
+    .sidebar h2 { font-size: 15px; }
+    .sidebar .panel-body, .sidebar #diagnosticsPanel .panel-head { padding: 4px 5px 12px; }
+    .service { padding: 0 3px 15px; border-bottom: 1px solid var(--edge); }
+    .service-line { font-size: 13px; margin-top: 13px; }
+    #phase { color: var(--muted); display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    #phase::before, .dot { display: inline-block; width: 6px; height: 6px; background: currentColor; border-radius: 50%; content: ""; }
+    #phase[data-kind=ok], .health[data-kind=ok] { color: var(--green); }
+    .service:has(#statusError:not([hidden])) #phase, #phase[data-kind=error], .health[data-kind=error] { color: var(--red); }
+    #baseUrl { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; color: var(--muted); display: block; margin: 7px 0 12px; }
+    .service-stats { padding: 11px 0; border-block: 1px dashed var(--edge); color: var(--muted); font-size: 12px; }
+    .service-stats b { font: 15px var(--mono); color: var(--ink); margin-inline-start: 4px; }
+    .health { margin-top: 8px; font-size: 12px; color: var(--muted); gap: 6px; }
+    .health button.small { margin-left: auto; padding: 0; color: var(--accent); font-size: 12px; min-height: 27px; }
+    .service-nav { padding-inline: 3px; }
+    .service-nav h2 { margin: 0 5px 8px; }
+    .sidebar summary { position: relative; display: flex; align-items: center; gap: 5px 9px; padding: 7px 23px 7px 5px; min-height: 40px; font-size: 13px; cursor: pointer; list-style: none; border-radius: 4px; }
+    .sidebar summary .ico { width: 16px; height: 16px; color: var(--muted); }
+    .sidebar summary::-webkit-details-marker { display: none; }
+    .sidebar summary::after, .record .record-main::before {
+      content: ""; width: 7px; height: 7px; border: solid var(--sub); border-width: 1.5px 1.5px 0 0;
+      position: absolute; transform: rotate(45deg); transition: transform .18s;
+    }
+    .sidebar summary::after { right: 8px; top: calc(50% - 4px); }
+    .sidebar summary:hover { background: var(--soft); }
+    .sidebar details[open] > summary::after { transform: rotate(135deg); }
+    .sidebar .summary-note { display: block; margin: 0 6px 4px 30px; }
+    .sidebar .accounts { padding: 0 4px 6px; }
+    .sidebar .account-actions button.small, .sidebar .diagnostic-actions button.small { padding-inline: 4px; font-size: 12px; }
+    .sidebar .diagnostic-row { padding-inline: 4px; }
+    .sidebar .form-row { grid-template-columns: minmax(0,1fr) 67px; }
+    .sidebar .account { font-size: 13px; }
+    .sidebar .empty { font-size: 12px; padding: 8px; }
+    .sidebar #diagnosticsPages { padding-inline: 0; gap: 3px; }
+    #diagnosticsPages button.small { padding-inline: 5px; font-size: 12px; }
+    .system-theme-option { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+    .modal-head { margin-bottom: 12px; }
+    .modal-head h2 { margin: 0; }
+    #modelPicker { width: min(630px, calc(100% - 26px)); }
+    .model-summary { padding: 2px 5px 10px 29px; }
+    .model-summary .between { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .model-summary output { color: var(--ink); font: 13px var(--mono); }
+    #chooseModels { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; background: var(--page); }
+    .storage { margin-top: auto; border-top: 1px solid var(--edge); padding: 14px 3px 0; display: grid; gap: 8px; }
+    .storage .label { font-weight: 600; font-size: 13px; }
+    .storage-foot { font-size: 12px; color: var(--muted); }
+    #clearResults { color: var(--red); font-size: 12px; min-height: 29px; padding-inline: 2px; }
+    #archiveBudget { display: block; appearance: none; border: 0; width: 100%; height: 3px; background: var(--line); }
+    #archiveBudget::-webkit-progress-bar { background: var(--line); }
+    #archiveBudget::-webkit-progress-value { background: var(--ink); }
+    #archiveBudget::-moz-progress-bar { background: var(--ink); }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px var(--gutter); }
-    .panel-head h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+    .panel-head h2 { margin: 0; font-family: "Songti SC", "Source Han Serif SC", SimSun, serif; font-size: 17px; letter-spacing: -.02em; }
     .panel-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
     .panel-body { padding: 0 17px 17px; min-width: 0; }
     .inline-error { margin: 10px 16px; color: var(--red); font-size: 13px; overflow-wrap: anywhere; }
     .inline-error.panel-body { padding: 0; }
     .empty { color: var(--muted); padding: 20px 16px; font-size: 13px; text-align: center; }
-    .sidebar-heading { padding: 13px 16px; min-height: 60px; }
-    .system-theme-option { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 17px 10px; color: var(--muted); font-weight: 400; cursor: pointer; }
-    .sidebar > details { border-top: 1px solid var(--faint-line); }
-    .sidebar > details:last-child { border-radius: 0 0 var(--radius) var(--radius); }
-    .sidebar summary { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; list-style: none; cursor: pointer; min-height: 49px; padding: 12px 39px 12px 17px; font-weight: 600; }
-    .sidebar summary::-webkit-details-marker { display: none; }
-    .sidebar summary::after, .record .record-main::before {
-      content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; position: absolute; transform: rotate(45deg);
-    }
-    .sidebar summary::after { right: 20px; top: calc(50% - 5px); transform: rotate(135deg); }
-    .sidebar summary:hover { background: var(--soft); }
-    .sidebar > details:last-child:not([open]) summary { border-radius: inherit; }
-    .sidebar details[open] > summary { color: var(--ink); background: var(--surface); }
-    .sidebar details[open] > summary::after { transform: rotate(-45deg); top: calc(50% - 1px); }
     .summary-note, #diagnosticsSummary { font-size: 12px; font-weight: 400; color: var(--muted); }
     .accounts { list-style: none; margin: 0; padding: 0 16px 7px; }
     .account-scroll { max-height: 410px; overflow: auto; }
@@ -211,7 +235,7 @@
     .account-eye[aria-disabled=true] { opacity: .55; cursor: wait; }
 
     label { font-size: 13px; font-weight: 550; }
-    input, textarea { min-width: 0; width: 100%; border-radius: 7px; padding: 8px 10px; border: 1px solid var(--control-border); color: var(--ink); background: var(--surface); }
+    input, textarea { min-width: 0; width: 100%; border-radius: 4px; padding: 8px 10px; border: 1px solid var(--control-border); color: var(--ink); background: var(--surface); }
     input::placeholder, textarea::placeholder { color: var(--muted); }
     input[type=checkbox] { width: 17px; height: 17px; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
     textarea { min-height: 106px; font: 13px/1.55 var(--mono); resize: vertical; }
@@ -221,7 +245,7 @@
     .connection-lines p { margin: 0; }
     .connection-lines code { display: block; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; color: var(--ink); background: var(--soft); font: 12px/1.6 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
     .model-groups { display: grid; gap: 12px; margin: 13px 0; }
-    .model-group { min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .model-group { min-width: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
     .model-group-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px 0; background: var(--soft); }
     .model-group-head h3 { margin: 0; font-size: 14px; }
     .model-group-actions { gap: 2px; padding: 0 3px 3px; background: var(--soft); }
@@ -238,18 +262,22 @@
       position: sticky; top: var(--bar); z-index: 3; isolation: isolate; padding: 18px 0 10px;
       background: var(--page); box-shadow: 0 1px var(--line);
     }
-    .results-header { padding: 0 0 15px; }
-    .results-header h2 { font-size: 28px; line-height: 1.32; letter-spacing: .04em; }
-    .refresh-button { color: var(--muted); background: transparent; border-color: transparent; }
-    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 20px 0 13px; }
-    .section-head h3 { margin: 0; font-size: 17px; }
-    .section-head > span { color: var(--muted); font-size: 12px; }
-    #liveBody { min-height: 0; max-height: min(28dvh, 252px); overflow: auto; scrollbar-width: thin; flex: 1; display: flex; flex-direction: column; }
+    .results-header { padding-bottom: 14px; }
+    .results-header h1 { font-size: 28px; }
+    #liveBody { min-height: 0; max-height: min(22dvh, 170px); overflow: auto; scrollbar-width: thin; flex: 1; display: flex; flex-direction: column; }
     #liveBody > * { flex-shrink: 0; }
-    #liveBody:has(.armed-replay:not([hidden]), #replayActivity:not([hidden])) #progressEmpty { display: none; }
-    .ledger-overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: var(--sidepaper); }
+    #liveBody:has(.armed-replay:not([hidden]), .replay-row) #progressEmpty { display: none; }
+    .results-header .label { color: var(--muted); gap: 0; }
+    .results-header .small { padding-inline: 7px; }
+    .section-head { padding: 18px 0 12px; }
+    .section-head .number { font: 13px var(--mono); color: var(--muted); }
+    .section-head .number::before { content: "("; }
+    .section-head .number::after { content: ")"; }
+    .archive-head { padding: 19px 0 15px; }
+    .overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: var(--sidepaper); }
     .live-sheet, #showBalance { min-width: 0; padding: 15px clamp(17px,1.8vw,30px); }
     .sheet-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    .sheet-heading h2, .sheet-title { font: 700 16px/1.5 var(--serif); letter-spacing: .045em; }
     #progressTotal { color: var(--muted); font: 13px var(--mono); }
     .live-sheet { display: flex; flex-direction: column; }
     #progressEmpty { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 69px; margin: 4px 0; color: var(--muted); }
@@ -257,9 +285,8 @@
     #progressPanel { margin-top: 2px; }
     .progress-row { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; padding: 10px 0; }
     .progress-row:last-child { padding-bottom: 0; }
-    #progressRows:has(> .progress-row:nth-child(3)) .progress-row { padding-block: 6px; row-gap: 2px; }
-    .progress-row + .progress-row,
-    #liveBody:has(.armed-replay:not([hidden]), #replayActivity:not([hidden])) #progressPanel { border-top: 1px dashed var(--line); }
+    .progress-row + .progress-row, .replay-row + .replay-row,
+    #liveBody:has(.armed-replay:not([hidden]), .replay-row) #progressPanel { border-top: 1px dashed var(--line); }
     .progress-phase { align-self: start; font-size: 12px; line-height: 20px; color: var(--amber); display: flex; align-items: center; gap: 7px; }
     .progress-phase::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
     .progress-phase.generating { color: var(--green); }
@@ -285,7 +312,7 @@
     .preview-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; }
     .preview-line:nth-child(n+3) { display: none; }
     @media (min-width: 1100px) and (min-height: 850px) {
-      .ledger-overview:has(.progress-row:nth-child(2)) .preview-line:nth-child(3) { display: flex; }
+      .overview:has(.progress-row:nth-child(2)) .preview-line:nth-child(3) { display: flex; }
     }
     .preview-order { font-size: 12px; color: var(--muted); }
     .preview-line strong { font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
@@ -294,54 +321,9 @@
     .preview-foot { color: var(--muted); font-size: 12px; line-height: 1.6; }
     .preview-foot span:not(:empty)::before { content: " · "; }
     .preview-foot span { color: var(--amber); }
-    .sheet-title { font: 700 16px/1.5 var(--serif); }
-    .ledger-actions { display: flex; align-items: center; gap: 8px; }
-    #pageStats { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12px; margin: 10px 0 16px; }
-    #pageStats b { color: var(--ink); font-family: var(--mono); }
-    #pageCoverage { font-size: 12px; }
-    #balancePage .summary h2, #balanceRows h3 { margin: 0; }
-    #balancePage .balance-value { min-width: 0; overflow-wrap: anywhere; }
-    #balanceBack { display: inline-flex; align-items: center; gap: 5px; }
-    #balancePage .summary { margin-top: 21px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 5px 20px; }
-    #balancePage .summary h2 { font-size: 17px; }
-    #balancePage .summary .subtle { font-family: var(--mono); }
-    .balance-note { font-size: 13px; color: var(--muted); margin: 5px 0 18px; }
-    .balance-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,.65fr) minmax(218px,1fr); gap: 20px 5%; padding: 14px 12px; border-bottom: 1px solid var(--line); align-items: center; }
-    .balance-columns { font-size: 12px; color: var(--muted); padding-block: 9px; border-block: 1px solid var(--edge); }
-    #balanceRows h3 { font: 600 14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; overflow-wrap: anywhere; }
-    .balance-value { font: 13px/1.5 var(--mono); color: var(--muted); }
-    .balance-value b { color: var(--ink); font-size: 15px; font-weight: 500; }
-    .balance-value .limited { color: var(--red); }
-    .balance-value .subtle { display: none; }
-    .balance-rule { height: 3px; background: var(--line); display: block; margin-top: 6px; }
-    .balance-rule i { display: block; height: 100%; background: var(--green); }
-    .balance-rule i.limited { background: var(--accent); }
-    .balance-unknown { color: var(--amber); }
-    #balancePage footer { margin: 16px 0; color: var(--muted); font-size: 12px; }
-    #balanceCount { font-family: var(--mono); }
-    @media (max-width: 1050px) {
-      .balance-grid { grid-template-columns: 1fr 1.4fr; gap: 8px 15px; padding-inline: 3px; }
-      .balance-columns { display: none; }
-      #balanceRows { border-top: 1px solid var(--edge); }
-      #balanceRows .balance-id { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 1px 12px; grid-column: 1 / -1; }
-      .balance-value { font-size: 11px; min-width: 0; overflow-wrap: anywhere; }
-      .balance-value b { font-size: 13px; }
-      .balance-value .subtle { display: block; font-size: 11px; }
-      .ledger-actions { gap: 5px; }
-    }
-    @media (max-width: 375px) {
-      #resultsTitle { font-size: 22px; }
-      .ledger-actions { gap: 1px; }
-      #balanceBack { padding-inline: 6px; }
-      .balance-grid { grid-template-columns: 1fr 1.55fr; gap: 8px; }
-      .balance-value b, .balance-value .subtle { display: block; }
-    }
-    .sheet-heading h3 { margin: 0; font: 700 16px/1.5 var(--serif); }
-    .progress-phase { white-space: nowrap; }
-    .ico { stroke: currentColor; stroke-width: 1.7; fill: none; flex: none; }
-    .record-columns, .record-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width); gap: clamp(18px,2vw,38px); align-items: center; padding-inline: clamp(16px,1.8vw,30px); }
+    .record-columns, .record-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width); gap: clamp(22px,3vw,48px); align-items: center; padding-inline: clamp(16px,1.8vw,30px); }
     .record-columns { padding-block: 12px; background: var(--sidepaper); color: var(--muted); font-size: 12px; }
-    .column-titles, .record { display: grid; grid-template-columns: minmax(0, calc(50% - 28px)) minmax(128px, 152px) minmax(72px, 1fr); gap: 18px; align-items: center; }
+    .column-titles, .record { display: grid; grid-template-columns: minmax(0, calc(50% - 26px)) 152px minmax(80px, 1fr); gap: 18px; align-items: center; }
     .column-titles > :first-child { padding-inline-start: 18px; }
     .column-titles > :nth-child(2), .record-columns > :last-child { text-align: center; }
     .column-titles > :last-child { text-align: end; padding-inline-end: 11px; }
@@ -371,16 +353,13 @@
     .record-stats { font-size: 13px; color: var(--muted); margin: 0 0 15px; line-height: 1.9; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .record-stats > span { display: inline-block; margin-inline-end: 1.4em; }
     .record-stats > span:last-child { margin-inline-end: 0; }
-    :is(.record-replay,#replayDetail)[data-phase]:not([data-phase=""]) { opacity: 1; }
-    :is(.record-replay,#replayDetail)[data-phase=waiting], .replay-row[data-phase=waiting] .progress-phase { color: var(--amber); }
-    :is(.record-replay,#replayDetail)[data-phase=playing], .replay-row[data-phase=playing] .progress-phase { color: var(--violet); }
-    :is(.record-replay,#replayDetail)[data-phase=completed] { background: var(--mint); color: var(--green); border-color: var(--green); }
+    .record-replay[data-phase]:not([data-phase=""]) { opacity: 1; }
+    .record-replay[data-phase=waiting], .replay-row[data-phase=waiting] .progress-phase { color: var(--amber); }
+    .record-replay[data-phase=playing], .replay-row[data-phase=playing] .progress-phase { color: var(--violet); }
+    .record-replay[data-phase=completed] { background: var(--mint); color: var(--green); border-color: var(--green); }
     .replay-row[data-phase=completed] .progress-phase { color: var(--green); }
-    :is(.record-replay,#replayDetail)[data-phase=failed], .replay-row[data-phase=failed] .progress-phase { color: var(--red); }
-    :is(.record-replay,#replayDetail)[data-phase=cancelled] { color: var(--amber); }
-    :is(.record-replay,#replayDetail)[data-phase=waiting] { background: var(--sand); border-color: var(--amber); }
-    .replay-row[data-phase=cancelled] .progress-phase { color: var(--amber); }
-    .feedback[data-kind=warning] { background: var(--sand); border-color: var(--amber); color: var(--amber); }
+    .record-replay[data-phase=failed], .replay-row[data-phase=failed] .progress-phase { color: var(--red); }
+    .record-replay[data-phase=cancelled] { color: var(--amber); }
     .record-replay.small { min-height: 37px; padding-inline: 9px; }
     .record-replay { background: transparent; border-color: var(--edge); }
     .record-replay:not(:disabled):hover { color: var(--accent); border-color: var(--accent); background: var(--surface); }
@@ -403,6 +382,10 @@
     .replay-option:has(:disabled) { color: var(--muted); background: var(--soft); cursor: default; }
     #replayDetail { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     #replayDetail:hover:not(:disabled) { background: var(--accent-dark); }
+    #replayDetail[data-phase=completed] { opacity: 1; color: var(--green); background: var(--mint); border-color: var(--green); }
+    #replayDetail[data-phase=failed] { opacity: 1; color: var(--red); background: var(--red-bg); border-color: var(--red); }
+    #replayDetail[data-phase=waiting], #replayDetail[data-phase=cancelled] { opacity: 1; color: var(--amber); background: var(--sand); border-color: var(--amber); }
+    #replayDetail[data-phase=playing] { opacity: 1; color: var(--violet); background: var(--iris); border-color: var(--violet); }
     .replay-hint { margin: 10px 0 18px; color: var(--muted); font-size: 12px; }
     .record-files { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 15px; border-top: 1px solid var(--line); }
     .record-files > span { margin-inline-end: 4px; }
@@ -426,9 +409,6 @@
     .result-attempt { border-left: 3px solid currentColor; color: var(--amber); background: var(--amber-soft); }
     .result-attempt[data-kind=ok] { color: var(--green); background: var(--mint); }
     .result-attempt[data-kind=error] { color: var(--red); background: var(--red-bg); }
-    .retention { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px var(--gutter); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: var(--soft); }
-    .retention p { margin: 0; font-size: 12px; color: var(--muted); }
-    .retention button { flex: none; }
     #diagnosticsPanel .panel-head { padding: 0 16px 12px; flex-wrap: wrap; }
     #diagnosticsList { max-height: min(55vh, 34rem); overflow: auto; }
     #diagnosticsPages { padding: 10px; gap: 6px; }
@@ -447,10 +427,12 @@
     .region-notice p { margin: 6px 0; }
     .region-notice pre { max-height: 180px; }
     .region-notice-actions { margin-top: 10px; }
-    .feedback { position: fixed; z-index: 16; inset-inline-end: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(450px, calc(100% - 28px)); padding: 8px 9px 8px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--accent-border); border-radius: 9px; box-shadow: 0 6px 20px #20201e24; }
+    .feedback { position: fixed; z-index: 24; inset-inline-end: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(450px, calc(100% - 28px)); padding: 8px 9px 8px 14px; background: var(--accent-soft); color: var(--accent-dark); border: 1px solid var(--accent-border); border-radius: 9px; box-shadow: 0 6px 20px #20201e24; }
     .feedback span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
     .feedback button { flex: none; color: var(--ink); }
-    .feedback[data-kind=success] { color: var(--green); border-color: var(--green); background: var(--mint); }
+    .feedback[data-kind=info] { background: var(--surface); border-color: var(--edge); color: var(--ink); }
+    .feedback[data-kind=warning] { background: var(--sand); color: var(--amber); border-color: var(--amber); }
+    .feedback[data-kind=success] { background: var(--mint); border-color: color-mix(in srgb,var(--green) 40%,var(--line)); color: var(--green); }
     .feedback[data-kind=error] { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
     dialog { width: min(560px, calc(100% - 28px)); max-height: 90vh; overflow: auto; padding: 22px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 65px #20201e30; }
     dialog::backdrop { background: #18181666; }
@@ -458,70 +440,66 @@
     dialog p { font-size: 13px; color: var(--muted); }
     dialog textarea { min-height: 180px; margin: 5px 0 12px; }
     .dialog-actions { justify-content: flex-end; }
-    .footer { padding-top: 16px; color: var(--muted); text-align: end; font-size: 12px; }
-
-    @media (max-width: 1100px) {
-      .frame { padding-inline: 20px; }
-      .workspace { grid-template-columns: 252px minmax(0, 1fr); gap: 16px; }
-      .topbar { gap: 18px; }
-      .column-titles, .record { gap: 8px; }
-      .header-actions { gap: 6px; }
-      .health { gap: 4px; }
-      .record-row, .record-columns { gap: 15px; padding-inline: 14px; }
+    .sidebar #diagnosticsPanel .panel-head { padding-inline: 5px; }
+    .sidebar .inline-error { margin-inline: 5px; }
+    .modal-head form { margin: 0; }
+    .modal-head h2 { margin: 0; }
+    #modelPicker .model-groups { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #modelPicker .model-choices { max-height: min(42vh,360px); }
+    #appearanceDialog { width: min(360px,calc(100% - 26px)); }
+    .skip-link:not(:focus) { position: absolute; clip-path: inset(50%); }
+    .skip-link:focus { position: fixed; z-index: 33; top: 8px; left: 10px; background: var(--ink); color: var(--page); padding: 6px 12px; }
+    @media (max-width: 1050px) {
+      :root { --bar: 57px; }
+      .topbar { padding-inline: 13px; }
+      .workspace { grid-template-columns: minmax(0, 1fr); }
+      #openSidebar, #closeSidebar { display: grid; }
+      body.drawer-open { overflow: hidden; }
+      .sidebar { display: none; position: fixed; inset: 0 auto 0 0; width: min(92vw, 323px); height: 100vh; height: 100dvh; padding: 16px 18px 22px; z-index: 20; }
+      .drawer-open .sidebar { display: flex; }
+      .drawer-open #sideMask { display: block; position: fixed; inset: 0; background: #18181666; z-index: 19; }
+      .sidebar summary { min-height: 44px; }
+      h1 { font-size: 29px; }
     }
-    @media (max-width: 880px) {
-      :root { --bar: 52px; }
-      .masthead, .sidebar { position: static; max-height: none; }
-      .topbar { grid-template: "brand health" auto "metrics metrics" auto / minmax(0, 1fr) auto; gap: 12px; padding-block: 14px; }
-      .brand { grid-area: brand; }
-      .header-actions { grid-area: health; }
-      .overview { grid-area: metrics; }
-      .overview > div:first-child { border: 0; padding-inline-start: 0; }
-      .shell { padding-top: 0; }
-      .workspace { grid-template: "records" auto "settings" auto / minmax(0, 1fr); gap: 18px; }
-      .jump-nav { position: sticky; top: 0; z-index: 8; display: flex; gap: 8px; align-items: center; padding-block: 7px; background: var(--paper); }
-      .jump-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 5px 14px; color: var(--accent-dark); border: 1px solid var(--control-border); border-radius: 7px; text-decoration: none; background: var(--control-bg); font-size: 13px; }
-      .jump-nav a:hover { background: var(--accent-soft); }
-      #recordsArea, #managementArea { scroll-margin-top: 62px; }
-      .region-notice { margin-block: 14px 0; }
-      .footer { text-align: start; }
-    }
-    @media (max-width: 660px) {
-      .frame { padding-inline: 12px; }
-      .brand { gap: 9px; }
-      :root { --bar: 56px; }
-      .title h1 { font-size: 21px; }
-      .overview dd { font-size: 19px; }
-      .health { gap: 4px; justify-content: flex-end; }
-      .health button { margin: 0; }
-      button.small, .tab, .replay-option, .jump-nav a { min-height: 42px; }
-      .results { --gutter: 12px; --action-width: 78px; }
-      #recordShelf { padding: 7px 0; }
-      .results-header { padding-bottom: 7px; }
-      .results-header h2 { font-size: 23px; }
-      .ledger-overview { grid-template-columns: minmax(0,1fr); }
+    @media (max-width: 680px) {
+      :root { --gutter: 14px; --bar: 54px; }
+      .topbar { padding-inline: 7px; }
+      .header-actions, .brand { gap: 5px; }
+      .vline, .local-label, .head-label { display: none; }
+      .brand { font-size: 21px; }
+      .logo { width: 23px; height: 26px; }
+      h1 { font-size: 26px; }
+      .results { --action-width: 80px; }
+      #recordShelf { padding: 8px 0; }
+      .results-header h1 { font-size: 23px; }
+      #liveBody { max-height: min(20dvh, 125px); }
+      .sheet-heading h2, .sheet-title { font-size: 14px; }
+      .results-header { padding-bottom: 6px; }
+      .section-head { padding: 14px 0 10px; }
+      .overview { grid-template-columns: minmax(0,1fr); }
       .live-sheet, #showBalance { padding: 9px 12px; }
-      #progressEmpty { min-height: 26px; margin: 3px 0 0; font-size: 13px; }
-      #showBalance { gap: 4px; border-inline-start: 0; border-top: 1px solid var(--line); }
-      .sheet-title { font-size: 14px; }
-      #previewRows { gap: 2px; font-size: 12px; }
-      .preview-line { gap: 1px 6px; }
       .preview-order { display: none; }
-      #pageStats { gap: 3px 12px; }
-      #balanceBack, #balanceRefresh { padding-inline: 7px; font-size: 12px; }
-      #liveBody { max-height: min(19dvh,132px); }
-      .sheet-heading h3 { font-size: 14px; }
+      #showBalance { gap: 5px; }
+      #previewRows { font-size: 12px; gap: 3px; }
+      .preview-line { gap: 2px 6px; }
+      #showBalance { border-inline-start: 0; border-top: 1px solid var(--line); }
+      #progressEmpty { min-height: 34px; margin: 6px 0 0; }
+      .archive-head { padding-top: 19px; }
       .record-columns { display: none; }
-      .record-row { gap: 10px; padding-inline: 8px; }
+      .record-row { padding-inline: 9px; }
+      button.small, .tab, .replay-option { min-height: 40px; }
+      #modelPicker .model-groups { grid-template-columns: minmax(0, 1fr); }
+      .record-row { gap: 12px; }
       .record { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 6px; }
       .record .record-main { grid-column: 1 / -1; }
-      .record > .record-rate { min-width: 0; font-size: 12px; padding-inline-start: 18px; text-align: start; }
+      .record > .record-rate { text-align: start; padding-inline-start: 18px; font-size: 12px; }
+      .record-replay.small { padding-inline: 5px; min-height: 40px; }
       .record-final .pill { font-size: 12px; }
+      .record > .record-rate { min-width: 0; }
       .record-model { font-size: 13px; }
-      .record-replay.small { min-height: 40px; padding-inline: 5px; }
-      .record-body { padding: 15px 8px; }
+      .record-body { padding: 16px 9px; }
       .record-stats { font-size: 12px; }
-      .tab { padding-inline: 9px; font-size: 12px; }
+      .tab { padding-inline: 8px; font-size: 12px; }
       .content { font-size: 15px; }
       .reader-replay { align-items: flex-start; }
       .replay-options { flex-basis: 100%; }
@@ -529,26 +507,65 @@
       .armed-replay { gap: 6px; }
       .armed-replay .progress-phase::before { display: none; }
       #cancelReplay { padding-inline: 6px; }
-      .retention { align-items: flex-start; gap: 6px; }
-      .section-head { margin-block: 14px 10px; }
-      #recordList:not([hidden]) { border-top: 1px solid var(--line); }
-      #recordsArea, #managementArea { scroll-margin-top: 64px; }
+      .preview-foot { display: none; }
+      .sidebar .health button.small { min-height: 36px; }
+      #clearResults { min-height: 40px; }
     }
-    @media (max-width: 480px) {
-      .topbar { grid-template: "brand health" auto "metrics metrics" auto / minmax(0,1fr) auto; gap: 8px; }
-      .health { display: grid; grid-template-columns: 1fr; }
-      #healthDot { display: none; }
-      #healthText { text-align: center; }
-      .title p #baseUrl { display: block; font-size: 11px; }
-      #baseUrl:not(:empty)::before { content: ""; }
-      .title p { margin-top: 2px; }
-      .mark { display: none; }
-      .header-actions { gap: 9px; }
-      .overview dd { font-size: 16px; }
+    @media (max-height: 700px), (max-width: 355px) {
+      #recordShelf { padding-block: 5px; }
+      #showBalance { gap: 0; }
+      #previewRows, .preview-foot { display: none; }
+      .live-sheet, #showBalance { padding-block: 7px; }
+      #progressEmpty { min-height: 26px; margin: 1px 0; font-size: 12px; }
+      #liveBody { max-height: min(19dvh,110px); }
     }
-    @media (max-height: 550px) {
-      #recordShelf { max-height: 38dvh; overflow: auto; padding-block: 6px; }
+    @media (max-height: 485px) {
+      #recordShelf { max-height: 36dvh; overflow: auto; }
+      .results-header { padding-bottom: 4px; }
       #liveBody { max-height: none; }
+    }
+    @media (max-width: 355px) {
+      .brand { font-size: 19px; }
+      .logo { display: none; }
+      .header-actions { gap: 2px; }
+      .progress-stats { gap: 2px 8px; }
+    }
+    .ledger-actions { gap: 11px; }
+    #balanceBack { display: inline-flex; align-items: center; gap: 5px; }
+    #balancePage .summary { margin-top: 21px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 5px 20px; }
+    #balancePage .summary h2 { font-size: 17px; }
+    #balancePage .summary .subtle { font-family: var(--mono); }
+    .balance-note { font-size: 13px; color: var(--muted); margin: 5px 0 18px; }
+    .balance-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,.65fr) minmax(218px,1fr); gap: 20px 5%; padding: 14px 12px; border-bottom: 1px solid var(--line); align-items: center; }
+    .balance-columns { font-size: 12px; color: var(--muted); padding-block: 9px; border-block: 1px solid var(--edge); }
+    #balanceRows h3 { font: 600 14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; overflow-wrap: anywhere; }
+    .balance-value { font: 13px/1.5 var(--mono); color: var(--muted); }
+    .balance-value b { color: var(--ink); font-size: 15px; font-weight: 500; }
+    .balance-value .limited { color: var(--red); }
+    .balance-value .subtle { display: none; }
+    .balance-rule { height: 3px; background: var(--line); display: block; margin-top: 6px; }
+    .balance-rule i { display: block; height: 100%; background: var(--green); }
+    .balance-rule i.limited { background: var(--accent); }
+    .balance-unknown { color: var(--amber); }
+    #balancePage footer { margin: 16px 0; color: var(--muted); font-size: 12px; }
+    #balanceCount { font-family: var(--mono); }
+    @media (max-width: 720px) {
+      .balance-grid { grid-template-columns: 1fr 1.4fr; gap: 8px 15px; padding-inline: 3px; }
+      .balance-columns { display: none; }
+      #balanceRows { border-top: 1px solid var(--edge); }
+      #balanceRows .balance-id { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 1px 12px; grid-column: 1 / -1; }
+      .balance-value { font-size: 11px; min-width: 0; overflow-wrap: anywhere; }
+      .balance-value b { font-size: 13px; }
+      .balance-value .subtle { display: block; font-size: 11px; }
+      .ledger-actions { gap: 5px; }
+      .ledger-actions .vline, .ledger-actions .ico { display: none; }
+    }
+    @media (max-width: 375px) {
+      #resultsTitle { font-size: 22px; }
+      .ledger-actions { gap: 1px; }
+      #balanceBack { padding-inline: 6px; }
+      .balance-grid { grid-template-columns: 1fr 1.55fr; gap: 8px; }
+      .balance-value b, .balance-value .subtle { display: block; }
     }
     @media (forced-colors: active) {
       .theme-track::before { border: 1px solid ButtonText; }
@@ -559,114 +576,53 @@
   </style>
 </head>
 <body>
+  <a href="#recordsArea" class="skip-link">跳至生成记录</a>
   <header class="masthead">
-    <div class="topbar frame">
+    <div class="topbar">
       <div class="brand">
-        <span class="mark" aria-hidden="true"></span>
-        <div class="title"><h1>GGGateway</h1><p>本地管理 <span id="baseUrl"></span></p></div>
+        <button type="button" id="openSidebar" class="icon" aria-controls="managementArea" aria-expanded="false" aria-label="打开服务管理"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+        <svg class="logo" viewBox="0 0 29 33" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 2.5H25.5V30.5H5Z"/><path d="M9.5 2.5V30.5M2 8H7M2 16.5H7M2 25H7M13 9H22M13 13H22M13 17H19" stroke-width="1.5"/></svg>GGGateway<span class="vline" aria-hidden="true"></span><span class="head-label">管理台</span>
       </div>
-      <dl class="overview" aria-label="当前状态">
-        <div><dt>当前阶段</dt><dd id="phase">连接中…</dd></div>
-        <div><dt>可用账号</dt><dd id="availableCount">—</dd></div>
-        <div><dt>进行中的请求</dt><dd id="activeCount">—</dd></div>
-      </dl>
       <div class="header-actions">
+        <span class="local-label">本地管理</span><span class="vline" aria-hidden="true"></span>
         <button id="themeSwitch" type="button" class="theme-switch" role="switch" aria-label="深色模式" aria-checked="false">
           <span class="theme-track" aria-hidden="true">
             <svg class="theme-moon" viewBox="0 0 24 24"><path d="M20.5 13.1a8.3 8.3 0 0 1-9.6-9.6 8.5 8.5 0 1 0 9.6 9.6Z"/></svg>
             <svg class="theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
           </span>
         </button>
-        <div class="health"><span id="healthDot" class="dot" aria-hidden="true"></span><span id="healthText" role="status">尚未检查</span><button id="healthButton" class="small" type="button">检查服务</button></div>
+        <button id="settings" type="button" class="icon" aria-label="外观设置" title="外观设置" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3l1-1h4l1 2 2 1 2-.5L22 9l-1.5 1.7v2.6L22 15l-3 4.5-2-.5-2 1-1 2h-4l-1-2-2-1-2 .5L2 15l1.5-1.7v-2.6L2 9l3-4.5 2 .5 2-1Z M8.5 12a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0"/></svg></button>
       </div>
     </div>
   </header>
-  <div class="shell frame">
-    <section id="regionNotice" class="region-notice" role="alert" aria-labelledby="regionNoticeTitle" hidden>
-      <h2 id="regionNoticeTitle">Google 上游调用已在本机暂停</h2>
-      <p id="regionGoogleLabel" class="subtle" hidden></p>
-      <pre id="regionGoogleOriginal" hidden></pre>
-      <p id="regionGoogleMissing" class="subtle" hidden></p>
-      <p id="regionPauseText" class="result-warning"></p>
-      <p>重新导入 Cookie 不会解除这项暂停。点击恢复只清除本地拦截，不会访问 Google；之后新的正常请求才会检验当前代理出口。</p>
-      <div class="button-row region-notice-actions"><button id="resumeRegionCalls" type="button" class="small primary">恢复调用</button></div>
-    </section>
-    <nav class="jump-nav" aria-label="页内导航"><a href="#recordsArea">跳至记录</a><a href="#managementArea">跳至设置</a></nav>
-    <main class="workspace">
-      <section id="recordsArea" class="results panel" aria-labelledby="resultsTitle" tabindex="-1">
-        <div id="recordShelf">
-          <div class="panel-head results-header">
-            <h2 id="resultsTitle">生成记录</h2>
-            <div class="ledger-actions">
-              <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
-              <button id="balanceBack" type="button" class="small quiet" hidden>返回记录</button>
-              <button id="balanceRefresh" type="button" class="small" hidden>刷新余额</button>
-            </div>
-          </div>
-          <div class="ledger-overview" id="overviewPanel">
-            <section class="live-sheet" aria-labelledby="progressTitle">
-              <div class="sheet-heading"><h3 id="progressTitle">正在生成</h3><span id="progressTotal" aria-live="polite"></span></div>
-              <div id="liveBody">
-                <div id="armedReplay" class="armed-replay" hidden>
-                  <span id="armedReplayModel" class="sr-only" role="status"></span>
-                  <span><span class="record-model" id="armedModel"></span><span id="armedSelection" class="subtle"></span></span>
-                  <span class="progress-phase waiting">等待回放</span>
-                  <button id="cancelReplay" type="button" class="small">取消回放</button>
-                </div>
-                <div id="replayActivity" role="status" hidden></div>
-                <p id="progressEmpty" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span id="progressHint">正在获取生成状态…</span></p>
-                <div id="progressPanel" role="region" aria-labelledby="progressTitle" hidden>
-                  <div id="progressRows"></div>
-                </div>
-              </div>
-            </section>
-            <button id="showBalance" type="button" aria-controls="balancePage" aria-expanded="false">
-              <span class="sheet-heading"><span class="sheet-title">模型余额</span><span class="preview-order" id="previewOrder" hidden>余量较少优先</span><span class="preview-link">查看余额<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></span>
-              <span id="previewRows">正在读取本机统计…</span>
-              <span class="preview-foot">本机估算 · 北京时间 16:00 重置<span id="previewNote"></span></span>
-            </button>
+  <div class="workspace">
+    <div id="sideMask" aria-hidden="true"></div>
+    <aside class="sidebar" id="managementArea" aria-labelledby="managementTitle" tabindex="-1">
+      <section class="service" aria-labelledby="serviceTitle">
+        <div class="between">
+          <h2 id="serviceTitle">服务状态</h2>
+          <div class="label">
+            <button id="statusButton" class="icon" aria-label="刷新状态" title="刷新状态" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg></button>
+            <button type="button" class="icon" aria-label="关闭服务管理" id="closeSidebar"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
           </div>
         </div>
-        <section id="balancePage" aria-labelledby="resultsTitle" hidden>
-          <div class="summary">
-            <h2>本机估算 <span id="balanceCount" class="subtle"></span></h2>
-            <span class="subtle" id="balanceTime" role="status"></span>
-          </div>
-          <p class="balance-note">每日北京时间 16:00 重置。只统计 GGGateway 的本机用量，不含其他地方的使用。</p>
-          <p class="result-warning" id="balanceWarning" hidden></p>
-          <p class="inline-error" id="balanceError" role="alert" hidden></p>
-          <div class="balance-grid balance-columns" aria-hidden="true">
-            <span>模型 / 计入账号</span><span>剩余次数 / 日上限</span><span>剩余 Token / 日上限</span>
-          </div>
-          <div id="balanceRows"></div>
-          <footer>按当前本机账号的套餐分别计算，再按模型汇总。每个账号的次数或 Token 任一用尽，该模型在此账号上的可用余额即为零。仅供参考，不代表上游实时余额。</footer>
-        </section>
-        <div id="recordsPage">
-        <div class="section-head"><h3>已生成</h3><span id="resultsSummary">每页十条 · 最多保存 50 MB</span></div>
-        <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
-        <div id="resultsEmpty" class="empty" hidden><strong>暂无生成记录</strong><span>新记录保存后会自动出现在这里。</span></div>
-        <div id="recordColumns" class="record-columns" aria-hidden="true" hidden>
-          <div class="column-titles"><span>模型</span><span>生成速度</span><span>状态</span></div><span>操作</span>
-        </div>
-        <div id="recordList" class="record-list" aria-label="已保存记录" hidden></div>
-        <nav id="resultsPages" class="records-pages" aria-label="生成记录分页" hidden><button id="previousResults" type="button" class="small">上一页</button><span id="resultsPageLabel" class="subtle"></span><button id="nextResults" type="button" class="small">下一页</button></nav>
-        <div id="pageStats">
-          <span>本页完整记录 <b id="pageComplete">—</b></span>
-          <span>已知 Token <b id="pageTokens">—</b></span>
-          <span id="pageCoverage">仅统计当前页</span>
-        </div>
-        <div class="retention"><p>生成记录和上游诊断共用 50 MB。清空后立即从列表移除，24 小时后删除。空间不足时先删除最旧记录。</p><button id="clearResults" type="button" class="small quiet danger">清空记录</button></div>
-        </div>
-      </section>
-      <aside class="sidebar" id="managementArea" aria-labelledby="managementTitle" tabindex="-1">
-        <div class="panel-head sidebar-heading"><h2 id="managementTitle">管理设置</h2><button id="statusButton" class="small quiet" type="button">刷新状态</button></div>
-        <label class="system-theme-option"><input id="followSystemTheme" type="checkbox" checked>跟随系统外观</label>
+        <div class="service-line between"><span>本机服务</span><span id="phase">连接中…</span></div>
+        <span id="baseUrl"></span>
+        <div class="service-stats between"><span>可用账号 <b id="availableCount">—</b></span><span>进行中 <b id="activeCount">—</b></span></div>
+        <div class="health"><span id="healthDot" class="dot" aria-hidden="true"></span><span id="healthText" role="status">尚未检查</span><button id="healthButton" class="small quiet" type="button">检查服务</button></div>
         <p id="statusError" class="inline-error panel-body" role="alert" hidden></p>
-        <details id="accountListPanel" class="panel" open>
-          <summary>账号列表 <span id="accountSummary" class="summary-note">等待状态</span></summary>
-          <ul id="accounts" class="accounts account-scroll"></ul><div id="accountsEmpty" class="empty" hidden>还没有账号，可在下方导入。</div>
+      </section>
+      <section class="service-nav">
+        <h2 id="managementTitle">服务管理</h2>
+        <details id="modelsPanel" class="panel">
+          <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-5 9 5-9 5ZM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>模型管理</summary>
+          <div class="model-summary">
+            <div class="between">假流式<output id="fakeModelsOverview">—</output></div>
+            <div class="between">直连流式<output id="liveModelsOverview">—</output></div>
+            <button class="small full" type="button" id="chooseModels" aria-haspopup="dialog"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h5m5 0h6M4 17h10m5 0h1M9 6a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M14 17a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0"/></svg>选择模型</button>
+          </div>
         </details>
-        <details class="panel" id="connectionPanel"><summary>连接酒馆</summary><div class="panel-body connection-lines">
+        <details class="panel" id="connectionPanel"><summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3"/></svg>连接酒馆</summary><div class="panel-body connection-lines">
           <div><span class="subtle">接口地址</span><code id="connectionUrl"></code></div>
           <p id="connectionKeyStatus" class="subtle" role="status" hidden></p>
           <div id="connectionInfo" hidden><span class="subtle">API Key</span><code id="connectionKey"></code></div>
@@ -689,22 +645,115 @@
             </div>
           </form>
           <p id="connectionError" class="inline-error" role="alert" hidden></p>
-          <form id="replayPortForm" autocomplete="off">
-            <div class="form-field">
-              <label for="replayPortInput">精确取回扩展的酒馆端口</label>
-              <input id="replayPortInput" type="number" inputmode="numeric" min="1" max="65535" step="1" aria-describedby="replayPortHint" disabled>
-              <span id="replayPortHint" class="subtle">仅本机 HTTP 酒馆的精确取回扩展需要。填酒馆地址里的端口，留空关闭扩展访问。</span>
-            </div>
-            <button id="saveReplayPort" type="submit" class="small" disabled>保存酒馆端口</button>
-            <p id="replayPortError" class="inline-error" role="alert" hidden></p>
-          </form>
         </div></details>
-        <details class="panel" id="importPanel"><summary>导入账号</summary><form id="importForm" class="panel-body" autocomplete="off">
+        <details id="diagnosticsPanel" class="panel">
+          <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Google 上游诊断</summary>
+          <span id="diagnosticsSummary" class="summary-note"></span>
+          <div class="panel-head"><span class="subtle">保存模型目录、套餐查询的安全响应；账号页只留安全错误字段，Cookie 轮换只留状态。请求正文、认证头和认证页面内容不保存。</span><button id="diagnosticsRefresh" type="button" class="small">刷新诊断</button></div>
+          <p id="diagnosticsError" class="inline-error panel-body" role="alert" hidden></p>
+          <div id="diagnosticsList" class="record-list" aria-label="上游诊断记录"></div>
+          <nav id="diagnosticsPages" class="records-pages" aria-label="上游诊断分页" hidden><button id="previousDiagnostics" type="button" class="small">上一页</button><span id="diagnosticsPageLabel" class="subtle"></span><button id="nextDiagnostics" type="button" class="small">下一页</button></nav>
+        </details>
+        <details id="accountListPanel" class="panel" open>
+          <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2q0-4 6-4t6 4v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 4a4 4 0 0 1 0 7m2 4q3 1 3 4v2"/></svg>账号列表</summary>
+          <span id="accountSummary" class="summary-note">等待状态</span>
+          <ul id="accounts" class="accounts account-scroll"></ul><div id="accountsEmpty" class="empty" hidden>还没有账号，可在下方导入。</div>
+        </details>
+        <details class="panel" id="importPanel"><summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2q0-4 6-4t6 4v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 10h6M19 7v6"/></svg>导入账号</summary><form id="importForm" class="panel-body" autocomplete="off">
           <div class="form-row"><div class="form-field"><label for="accountLabel">账号名称</label><input id="accountLabel" maxlength="80" placeholder="例如：日常使用" value="账号" required></div><div class="form-field"><label for="authUser">账号序号</label><input id="authUser" type="number" min="0" max="2147483647" step="1" value="0" required></div></div>
           <div class="form-field"><label for="cookieText">Cookie</label><textarea id="cookieText" autocomplete="off" spellcheck="false" placeholder="粘贴 Cookie 文本、JSON，或含 Cookie 的 HTTP 请求头" required></textarea><span class="subtle">提交结束后清空此输入框。</span></div>
           <button id="importButton" type="submit" class="primary full">导入并读取账号信息</button><p id="importError" class="inline-error" role="alert" hidden></p>
         </form></details>
-        <details id="modelsPanel" class="panel"><summary>模型管理</summary><div class="panel-body">
+      </section>
+      <section class="storage" aria-labelledby="storageTitle">
+        <div class="label" id="storageTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l3-10h12l3 10v5H3ZM3 14h18M7 17h1m3 0h1"/></svg>档案空间</div>
+        <progress id="archiveBudget" max="100000000" value="0" aria-label="生成记录和上游诊断已用空间"></progress>
+        <div class="between storage-foot">
+          <span><strong id="storageSize">—</strong> / 100 MB</span>
+          <button id="clearResults" type="button" class="small quiet danger" title="清空生成记录和上游诊断，24 小时后删除">清空记录</button>
+        </div>
+        <span id="storagePending" class="subtle" hidden></span>
+      </section>
+    </aside>
+    <main id="recordsArea" class="results" aria-labelledby="resultsTitle" tabindex="-1">
+    <section id="regionNotice" class="region-notice" role="alert" aria-labelledby="regionNoticeTitle" hidden>
+      <h2 id="regionNoticeTitle">Google 上游调用已在本机暂停</h2>
+      <p id="regionGoogleLabel" class="subtle" hidden></p>
+      <pre id="regionGoogleOriginal" hidden></pre>
+      <p id="regionGoogleMissing" class="subtle" hidden></p>
+      <p id="regionPauseText" class="result-warning"></p>
+      <p>重新导入 Cookie 不会解除这项暂停。点击恢复只清除本地拦截，不会访问 Google；之后新的正常请求才会检验当前代理出口。</p>
+      <div class="button-row region-notice-actions"><button id="resumeRegionCalls" type="button" class="small primary">恢复调用</button></div>
+    </section>
+      <div id="recordShelf">
+        <div class="between results-header">
+          <h1 id="resultsTitle">生成记录</h1>
+          <div class="label ledger-actions">
+            <button id="balanceBack" type="button" class="small" aria-controls="recordsPage" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>返回记录</button>
+            <span class="label" id="refreshRecordsControl"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg><button id="resultsButton" type="button" class="small quiet">刷新列表</button></span>
+            <button id="balanceRefresh" class="small quiet" type="button" hidden>刷新余额</button>
+          </div>
+        </div>
+        <div class="overview" id="overviewPanel">
+          <section class="live-sheet" aria-labelledby="progressTitle">
+            <div class="sheet-heading"><h2 id="progressTitle">正在生成</h2><span id="progressTotal" aria-live="polite"></span></div>
+            <div id="liveBody">
+              <div id="armedReplay" class="armed-replay" hidden>
+                <span id="armedReplayModel" class="sr-only" role="status"></span>
+                <span><span class="record-model" id="armedModel"></span><span id="armedSelection" class="subtle"></span></span>
+                <span class="progress-phase waiting">等待回放</span>
+                <button id="cancelReplay" type="button" class="small">取消回放</button>
+              </div>
+              <div id="replayActivity" role="status" hidden></div>
+            <p id="progressEmpty" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span id="progressHint">正在获取生成状态…</span></p>
+            <div id="progressPanel" role="region" aria-labelledby="progressTitle" hidden>
+              <div id="progressRows"></div>
+            </div>
+            </div>
+          </section>
+          <button id="showBalance" type="button" aria-controls="balancePage" aria-expanded="false">
+            <span class="sheet-heading"><span class="sheet-title">模型余额</span><span class="preview-order" id="previewOrder" hidden>余量较少优先</span><span class="preview-link">查看余额<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></span>
+            <span id="previewRows">正在读取本机统计…</span>
+            <span class="preview-foot">本机估算 · 北京时间 16:00 重置<span id="previewNote"></span></span>
+          </button>
+        </div>
+      </div>
+      <section id="balancePage" aria-labelledby="resultsTitle" hidden>
+        <div class="summary">
+          <h2>本机估算 <span id="balanceCount" class="subtle"></span></h2>
+          <span class="subtle" id="balanceTime" role="status"></span>
+        </div>
+        <p class="balance-note">每日北京时间 16:00 重置。只统计 GGGateway 的本机用量，不含其他地方的使用。</p>
+        <p class="result-warning" id="balanceWarning" hidden></p>
+        <p class="inline-error" id="balanceError" role="alert" hidden></p>
+        <div class="balance-grid balance-columns" aria-hidden="true">
+          <span>模型 / 计入账号</span><span>剩余次数 / 日上限</span><span>剩余 Token / 日上限</span>
+        </div>
+        <div id="balanceRows"></div>
+        <footer>按当前本机账号的套餐分别计算，再按模型汇总。每个账号的次数或 Token 任一用尽，该模型在此账号上的可用余额即为零。仅供参考，不代表上游实时余额。</footer>
+      </section>
+      <div id="recordsPage">
+      <span id="resultsSummary" class="sr-only">每页十条 · 最多保存 100 MB</span>
+        <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
+      <div class="between section-head archive-head">
+        <div class="label"><h2>已生成</h2><span class="number" id="recordCount">—</span></div>
+        <span class="subtle" id="statusTime">状态尚未更新</span>
+      </div>
+        <div id="resultsEmpty" class="empty" hidden><strong>暂无生成记录</strong><span>新记录保存后会自动出现在这里。</span></div>
+        <div id="recordColumns" class="record-columns" aria-hidden="true" hidden>
+          <div class="column-titles"><span>模型</span><span>生成速度</span><span>状态</span></div><span>操作</span>
+        </div>
+        <div id="recordList" class="record-list" aria-label="已保存记录" hidden></div>
+        <nav id="resultsPages" class="records-pages" aria-label="生成记录分页" hidden><button id="previousResults" type="button" class="small">上一页</button><span id="resultsPageLabel" class="subtle"></span><button id="nextResults" type="button" class="small">下一页</button></nav>
+      </div>
+    </main>
+  </div>
+  <dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
+    <div class="modal-head"><h2 id="appearanceTitle">外观设置</h2><form method="dialog"><button class="icon" type="submit" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></form></div>
+        <label class="system-theme-option"><input id="followSystemTheme" type="checkbox" checked>跟随系统外观</label>
+  </dialog>
+  <dialog id="modelPicker" aria-labelledby="pickerTitle">
+    <div class="modal-head"><h2 id="pickerTitle">选择模型</h2><form method="dialog"><button class="icon" type="submit" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></form></div>
           <p id="modelSummary" class="subtle">展开后读取模型目录</p>
           <p class="subtle">假流式等完整生成后再送出，直连流式随收到的内容逐段送出。选择后保存，再到酒馆刷新模型列表。</p>
           <button id="modelsRefresh" type="button" class="small">刷新目录</button>
@@ -722,17 +771,7 @@
             </section>
           </div>
           <button id="modelsSave" type="button" class="primary full" disabled>保存模型选择</button>
-        </div></details>
-        <details id="diagnosticsPanel" class="panel"><summary>Google 上游诊断 <span id="diagnosticsSummary" class="subtle"></span></summary>
-          <div class="panel-head"><span class="subtle">保存模型目录、套餐查询的安全响应；账号页只留安全错误字段，Cookie 轮换只留状态。请求正文、认证头和认证页面内容不保存。</span><button id="diagnosticsRefresh" type="button" class="small">刷新诊断</button></div>
-          <p id="diagnosticsError" class="inline-error panel-body" role="alert" hidden></p>
-          <div id="diagnosticsList" class="record-list" aria-label="上游诊断记录"></div>
-          <nav id="diagnosticsPages" class="records-pages" aria-label="上游诊断分页" hidden><button id="previousDiagnostics" type="button" class="small">上一页</button><span id="diagnosticsPageLabel" class="subtle"></span><button id="nextDiagnostics" type="button" class="small">下一页</button></nav>
-        </details>
-      </aside>
-    </main>
-    <footer class="footer"><span id="statusTime">状态尚未更新</span> · 页面可见时实时更新请求和记录</footer>
-  </div>
+  </dialog>
   <div id="feedbackAnnouncement" class="sr-only" role="status" aria-atomic="true"></div>
   <div id="feedback" class="feedback" hidden><span id="feedbackMessage"></span><button id="feedbackClose" type="button" class="small quiet" aria-label="关闭提示">关闭</button></div>
   <dialog id="copyFallback" aria-labelledby="copyFallbackTitle"><h2 id="copyFallbackTitle">已选中内容</h2><p>浏览器未允许自动复制。按 Ctrl+C，或使用系统的复制操作。</p><textarea id="fallbackText" readonly spellcheck="false" aria-label="待复制内容"></textarea><div class="dialog-actions"><button id="closeFallback" type="button">关闭</button></div></dialog>
@@ -792,7 +831,7 @@
       $('resumeRegionCalls').disabled = state.regionResumeBusy || Number(status.active) > 0;
       $('resumeRegionCalls').textContent = state.regionResumeBusy ? '恢复中…' : '恢复调用';
     }
-    function showMessage(message, kind = 'info', duration) {
+    function showMessage(message, kind = 'success', duration) {
       clearTimeout(feedbackTimer); $('feedbackMessage').textContent = message;
       $('feedback').dataset.kind = kind; $('feedback').hidden = false;
       $('feedbackAnnouncement').textContent = message;
@@ -813,10 +852,10 @@
     }
     async function api(path, options = {}) {
       const response = await fetch(path, { method: options.method || 'GET', credentials: 'same-origin', cache: 'no-store', signal: options.signal, headers: { 'X-GGW-Management': '1', 'Accept': 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }) });
+      options.onStatus?.(response.status);
       let payload;
       try { payload = await response.json(); } catch (_) { throw new Error(response.ok ? '服务返回的数据无法读取。' : '请求失败（HTTP ' + response.status + '）。'); }
       if (!response.ok || payload?.error) { const failure = new Error(payload?.error?.message || '请求失败（HTTP ' + response.status + '）。'); failure.googleError = payload?.error?.googleError || null; throw failure; }
-      options.onStatus?.(response.status);
       return payload;
     }
     // account-management:start
@@ -857,7 +896,8 @@
         top.append(identity, eye, node('span', ['free', 'pro', 'ultra'].includes(tierName) ? 'pill tier-' + tierName : 'pill', tier));
         const status = account.editing ? '编辑中' : !account.enabled ? '已停用' : account.loginRequired ? '需要重新登录' : account.expired == null ? '未就绪' : account.expired ? '材料已过期' : account.available ? '可用' : '暂不可用';
         const bottom = node('div', 'account-bottom');
-        const label = node('span', status === '可用' ? 'pill status-ready' : 'pill', status);
+        const failure = account.enabled && !account.editing && (account.loginRequired || account.expired === true || (account.expired === false && !account.available));
+        const label = node('span', status === '可用' ? 'pill status-ready' : failure ? 'pill failed' : 'pill', status);
         const busy = accountActionBusy(account.id); const actions = node('div', 'account-actions');
         const refresh = node('button', 'small quiet', state.refreshing.has(account.id) ? '刷新中…' : '刷新账号'); refresh.type = 'button'; refresh.disabled = busy;
         const toggle = node('button', 'small quiet', accountUi.changing.has(account.id) ? '保存中…' : (account.enabled ? '停用' : '启用'));
@@ -893,7 +933,12 @@
     async function deleteAccount(id) {
       if (accountActionBusy(id) || !confirm('删除这个账号及本地登录材料？此操作无法恢复，生成记录会保留。')) return;
       accountUi.deleting.add(id); accountUi.emails.delete(id); accountUi.pending.get(id)?.abort(); renderAccounts(accountUi.accounts);
-      try { await api('/__ggw/accounts/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} }); accountUi.revision++; state.accountFingerprint = null; accountUi.accounts = accountUi.accounts.filter((account) => account.id !== id); showMessage('账号已删除，生成记录已保留。'); }
+      try {
+        await api('/__ggw/accounts/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} });
+        ++accountUi.revision; state.accountFingerprint = null;
+        accountUi.accounts = accountUi.accounts.filter((account) => account.id !== id);
+        showMessage('账号已删除，生成记录已保留。');
+      }
       catch (error) { showMessage(error.message, 'error'); }
       finally { accountUi.deleting.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
     }
@@ -919,6 +964,7 @@
       for (const group of modelGroups) {
         const inputs = modelInputs(group); const checked = inputs.filter((input) => input.checked).length;
         $(group + 'Count').textContent = checked + ' / ' + inputs.length;
+        $(group + 'Overview').textContent = $(group + 'Count').textContent;
         total += inputs.length; selected += checked;
       }
       $('modelSummary').textContent = '已选 ' + selected + ' / ' + total + ' 个模型';
@@ -946,7 +992,11 @@
       if (modelUi.busy || modelUi.saving || !modelUi.loaded) return;
       const selected = modelGroups.flatMap(modelInputs).filter((input) => input.checked).map((input) => input.value);
       modelUi.saving = true; modelControls(); errorAt('modelsError');
-      try { await api('/__ggw/models', { method: 'POST', body: { selected } }); showMessage('模型选择已保存，请到酒馆刷新模型列表。'); }
+      try {
+        await api('/__ggw/models', { method: 'POST', body: { selected } });
+        if ($('modelPicker').open) $('modelPicker').close();
+        showMessage('模型选择已保存，请到酒馆刷新模型列表。');
+      }
       catch (error) { errorAt('modelsError', error.message); } finally { modelUi.saving = false; modelControls(); }
     }
     $('modelsPanel').addEventListener('toggle', () => { if ($('modelsPanel').open && !modelUi.loaded) refreshModels(); });
@@ -966,7 +1016,6 @@
       if (document.hidden || state.statusBusy) return;
       const replayRevision = state.replayBusy ? null : state.replayRevision;
       const regionRevision = state.regionRevision;
-      const replayPortRevision = replayPortUi.revision;
       const accountRevision = accountUi.revision;
       state.statusBusy = true; $('statusButton').disabled = true; state.statusRequest = new AbortController();
       const controller = state.statusRequest; const timeout = setTimeout(() => controller.abort(), 10000);
@@ -978,9 +1027,8 @@
         const phase = String(status.phase || '').toLowerCase();
         $('phase').textContent = phaseNames[phase] || status.phase || '状态未知';
         $('phase').dataset.kind = ['candidate', 'running', 'ready', 'generation'].includes(phase) ? 'ok' :
-          ['stopped', 'offline'].includes(phase) ? 'error' : '';
+          ['error', 'failed', 'offline', 'stopped'].includes(phase) ? 'error' : '';
         renderConnectionAddress(status.baseUrl);
-        renderReplayPort(status.replayTavernPort, replayPortRevision);
         if (!liveProgress.online) $('activeCount').textContent = count(status.active);
         void refreshRecordsForVersion(status.recordsVersion);
         void refreshDiagnosticsForVersion(status.diagnosticsVersion);
@@ -1000,18 +1048,22 @@
       } catch (error) { if (!document.hidden) { errorAt('statusError', error.name === 'AbortError' ? '状态读取超时，稍后自动重试。' : error.message); $('statusTime').textContent = '状态未更新'; } }
       finally {
         clearTimeout(timeout); state.statusBusy = false; state.statusRequest = null; $('statusButton').disabled = false;
+        // A mutation that completed during this poll could not start its own refresh.
         if (accountRevision !== accountUi.revision && !document.hidden) void refreshStatus();
         else scheduleStatus();
       }
     }
     async function refreshAccount(id) {
       if (accountActionBusy(id)) return; state.refreshing.add(id); renderAccounts(accountUi.accounts);
+      let http;
       try {
-        let http;
         await api('/__ggw/accounts/' + encodeURIComponent(id) + '/refresh', { method: 'POST', body: {}, onStatus: (s) => { http = s; } });
-        showMessage('账号信息已刷新' + (http ? ' · HTTP ' + http : '') + '。', 'success');
+        showMessage('账号信息已刷新' + (http ? ' · HTTP ' + http : ''), 'success');
+        state.balanceChanged?.();
+      } catch (error) {
+        if (error.googleError) showGoogleError(error.googleError, error.message);
+        else showMessage((http && !error.message.includes('HTTP ') ? 'HTTP ' + http + ' · ' : '') + error.message, 'error');
       }
-      catch (error) { if (error.googleError) showGoogleError(error.googleError, error.message); else showMessage(error.message, 'error'); }
       finally { state.refreshing.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
     }
     const liveProgress = { request: null, retry: null, clock: null, online: false, rows: [] };
@@ -1110,7 +1162,7 @@
         const custom = transfer && Array.isArray(transfer.kinds);
         button.textContent = custom ? replayLabels[transfer.phase] : '回放选中';
         button.dataset.phase = custom ? transfer.phase : '';
-        button.disabled = state.replayBusy || !!transfer || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
+        button.disabled = state.replayBusy || !!custom || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
       }
       $('archiveReplay').disabled = state.replayBusy;
     }
@@ -1197,7 +1249,8 @@
       if (!chars && !tokens) return '';
       return '原生思考 ' + [chars, tokens].filter(Boolean).join(' / ') + (archived && !chars ? '（未收到文本）' : '');
     }
-    // Use only recorded outcomes, never infer the reason from elapsed time.
+    // These are recorded outcomes, not a guess based on elapsed time. A late
+    // disconnect which archived successfully remains a successful generation.
     function recordTone(row) {
       if (row.complete) return 'ok';
       const key = String(row.status || '').toLowerCase();
@@ -1241,20 +1294,10 @@
         if (beforeHeld) list.insertBefore(entry, held); else list.append(entry);
       }
       $('resultsPages').hidden = state.totalRecords === 0; $('resultsPageLabel').textContent = '第 ' + state.page + ' / ' + state.totalPages + ' 页';
-      recordControls(); renderProgress(liveProgress.rows); paintPageSummary(); paintReplayButtons();
+      recordControls(); renderProgress(liveProgress.rows); paintReplayButtons();
       if (focused?.id && !focused.isConnected && focused.matches('.record, .record-replay')) {
         $(focused.id)?.focus({ preventScroll: true });
       }
-    }
-    function paintPageSummary() {
-      const visible = state.rows.slice(0, 10);
-      const known = visible.map((row) => row.totalTokens).filter((n) => Number.isSafeInteger(n) && n >= 0);
-      const total = known.reduce((sum, n) => sum + n, 0);
-      const missing = visible.length - known.length;
-      $('pageComplete').textContent = visible.filter((row) => row.complete === true).length + ' / ' + visible.length;
-      $('pageTokens').textContent = known.length && Number.isSafeInteger(total) ? count(total) : '—';
-      $('pageCoverage').textContent = !Number.isSafeInteger(total) ? '合计超出显示范围' :
-        missing ? missing + ' 条未提供用量' : '仅统计当前页';
     }
     function recordControls() {
       const busy = state.listBusy || state.clearBusy;
@@ -1398,10 +1441,15 @@
           renderRows(keepReader);
         }
         $('resultsEmpty').hidden = result.records.length !== 0;
-        if (!changed) paintPageSummary();
         if (state.recordsVersion != null && result.version !== state.recordsVersion) state.balanceChanged?.();
         state.recordsVersion = typeof result.version === 'string' ? result.version : null;
-        $('resultsSummary').textContent = result.total + ' 条记录 · ' + (Math.max(0, Number(result.storageBytes) || 0) / 1_000_000).toFixed(1) + ' / 50 MB' + (result.cleared ? ' · ' + result.cleared + ' 条等待删除' : '');
+        const used = Math.max(0, Number(result.storageBytes) || 0);
+        const storage = (used / 1_000_000).toFixed(1);
+        const pending = result.cleared ? result.cleared + ' 条等待删除' : '';
+        $('resultsSummary').textContent = result.total + ' 条记录 · ' + storage + ' / 100 MB' + (pending ? ' · ' + pending : '');
+        $('recordCount').textContent = count(result.total);
+        $('archiveBudget').value = used; $('storageSize').textContent = storage + ' MB';
+        $('storagePending').textContent = pending; $('storagePending').hidden = !pending;
         errorAt('resultsError');
       } catch (error) {
         if (!automatic) errorAt('resultsError', controller.signal.aborted ? '记录列表读取超时，请重试。' : error.message);
@@ -1413,21 +1461,29 @@
     }
     async function clearResults() {
       if (state.clearBusy || state.listBusy) return;
-      if (!window.confirm('清空生成记录和上游诊断列表？记录将在 24 小时后自动删除；50 MB 上限可能使最旧记录提前删除。')) return;
+      if (!window.confirm('清空生成记录和上游诊断列表？记录将在 24 小时后自动删除；100 MB 上限可能使最旧记录提前删除。')) return;
       cancelAutomaticResults(); state.clearBusy = true; recordControls(); cancelDiagnostics();
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
       try {
-        const result = await api('/__ggw/results/clear', { method: 'POST', body: {} });
-        state.recordsVersion = null; state.diagnosticsVersion = null;
-        state.diagnosticsPage = 1; state.diagnosticsTotalPages = 1;
-        $('diagnosticsSummary').textContent = '· 0 条'; $('diagnosticsPageLabel').textContent = '';
+        const result = await api('/__ggw/results/clear', { method: 'POST', body: {}, signal: controller.signal });
+        clearRecordDetail(); state.recordsVersion = null;
+        state.diagnosticsVersion = null; state.diagnosticsPage = 1; state.diagnosticsTotalPages = 1;
+        $('diagnosticsSummary').textContent = '· 0 条'; $('diagnosticsPageLabel').textContent = '第 1 / 1 页';
         renderDiagnostics([]); errorAt('diagnosticsError');
-        clearRecordDetail();
         state.rows = []; state.page = 1; state.totalPages = 1; state.totalRecords = 0; renderRows();
         $('resultsSummary').textContent = '0 条记录';
+        $('recordCount').textContent = '0';
+        $('storagePending').textContent = count(result.cleared) + ' 条进入删除队列';
+        $('storagePending').hidden = !result.cleared;
         const pending = $('armedReplay').hidden ? '' : ' 待回放的记录已清空，下次同模型请求会在本地报错。也可点击「取消回放」。';
         showMessage('已清空列表，' + count(result.cleared) + ' 条记录进入删除队列。' + pending);
-      } catch (error) { errorAt('resultsError', error.message); return; }
-      finally { state.clearBusy = false; recordControls(); updateDiagnosticsControls(); }
+      } catch (error) {
+        errorAt('resultsError', controller.signal.aborted ? '清空结果尚未确认，请刷新列表核对。' : error.message);
+        return;
+      } finally {
+        clearTimeout(timeout); state.clearBusy = false; recordControls(); updateDiagnosticsControls();
+      }
       await refreshResults(1);
     }
     const replayUI = { snapshot: null, deferred: null, retired: new Set(), active: new Map(), finals: new Map() };
@@ -1445,7 +1501,7 @@
         const phase = transfer?.phase || '';
         const label = replayLabels[phase] || '回放';
         button.textContent = label; button.dataset.phase = phase;
-        button.disabled = state.replayBusy || !row.complete || !row.replayable || Boolean(phase);
+        button.disabled = !row.complete || !row.replayable || Boolean(phase);
         button.title = phase ? (phase === 'completed' ? '本机网关已发送回放响应' : label) : button.disabled ? '记录不完整或不可回放' : '回放整条记录';
         button.setAttribute('aria-label', (phase ? label : '完整回放') + ' ' + displayModel(row.model, '此记录'));
       }
@@ -1458,9 +1514,8 @@
       $('armedReplayModel').textContent = waiting ? '等待 ' + displayModel(replay.model) + ' 的下一次请求 · ' + (kinds || '完整回放') : '';
       $('armedModel').textContent = waiting ? displayModel(replay.model) : '';
       $('armedModel').title = $('armedReplayModel').textContent;
-      $('armedSelection').textContent = waiting ? kinds || '完整回放' : '';
-      if (waiting && $('liveBody').dataset.ticket !== replay.deliveryId) $('liveBody').scrollTop = 0;
-      $('liveBody').dataset.ticket = waiting ? replay.deliveryId || '' : '';
+      $('armedSelection').textContent = waiting && kinds ? '选段 · ' + kinds : '';
+      if (waiting) $('liveBody').scrollTop = 0;
       const entries = [...replayUI.active.values(), ...replayUI.finals.values()].filter((item) => item.phase !== 'waiting');
       const panel = $('replayActivity');
       panel.hidden = entries.length === 0;
@@ -1550,7 +1605,6 @@
     }
     async function armReplay(id, model, button, kinds) {
       if (state.replayBusy) return; state.replayBusy = true; state.replayRevision++; button.disabled = true;
-      paintReplayButtons(); updateReplayButton();
       const body = kinds ? { resultId: id, kinds } : { resultId: id };
       try {
         const reply = await api('/__ggw/replay/arm', { method: 'POST', body });
@@ -1696,41 +1750,6 @@
     $('copyFallback').addEventListener('close', () => { if (!$('copyFallback').open) clearCopyFallback(); });
 
     const connectionUi = { request: null, revision: 0, saving: false };
-    const replayPortUi = { revision: 0, dirty: false, saving: false };
-    function renderReplayPort(port, revision) {
-      if (revision !== replayPortUi.revision || replayPortUi.dirty || replayPortUi.saving) return;
-      if (port !== null && !Number.isInteger(port)) return;
-      $('replayPortInput').value = port === null ? '' : String(port);
-      $('replayPortInput').disabled = false;
-    }
-    $('replayPortInput').addEventListener('input', () => {
-      replayPortUi.dirty = true;
-      $('saveReplayPort').disabled = false;
-      errorAt('replayPortError');
-    });
-    $('replayPortForm').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!replayPortUi.dirty || replayPortUi.saving || !$('replayPortForm').reportValidity()) return;
-      const input = $('replayPortInput');
-      const port = input.value === '' ? null : Number(input.value);
-      replayPortUi.saving = true;
-      input.disabled = true;
-      $('saveReplayPort').disabled = true;
-      errorAt('replayPortError');
-      try {
-        const result = await api('/__ggw/connection/replay-port', { method: 'POST', body: { port } });
-        if (result?.port !== port) throw new Error('无法确认保存的酒馆端口。');
-        ++replayPortUi.revision;
-        replayPortUi.dirty = false;
-        showMessage(port === null ? '已关闭酒馆扩展访问。' : '酒馆端口已保存。');
-      } catch (error) {
-        errorAt('replayPortError', error.message);
-      } finally {
-        replayPortUi.saving = false;
-        input.disabled = false;
-        $('saveReplayPort').disabled = !replayPortUi.dirty;
-      }
-    });
     function renderConnectionAddress(baseUrl) {
       const address = typeof baseUrl === 'string' && baseUrl ? baseUrl : location.origin + '/v1';
       $('baseUrl').textContent = address;
@@ -1862,7 +1881,19 @@
       } catch (error) { showMessage(error.message, 'error'); }
       finally { state.regionResumeBusy = false; await refreshStatus(); }
     });
-    $('healthButton').addEventListener('click', async () => { const button = $('healthButton'); button.disabled = true; $('healthText').textContent = '检查中…'; try { await api('/health'); $('healthText').textContent = '服务正常'; $('healthDot').classList.add('good'); } catch (error) { $('healthText').textContent = '检查失败'; $('healthDot').classList.remove('good'); showMessage(error.message, 'error'); } finally { button.disabled = false; } });
+    $('healthButton').addEventListener('click', async () => {
+      const button = $('healthButton'); const line = button.closest('.health');
+      let http;
+      button.disabled = true; line.dataset.kind = ''; $('healthText').textContent = '检查中…';
+      try {
+        const reply = await api('/health', { onStatus: (s) => { http = s; } });
+        if (reply?.ok === false) throw new Error('服务报告异常。');
+        line.dataset.kind = 'ok'; $('healthText').textContent = '服务正常 · HTTP ' + http;
+      } catch (error) {
+        line.dataset.kind = 'error'; $('healthText').textContent = '检查失败' + (http ? ' · HTTP ' + http : '');
+        showMessage(error.message, 'error');
+      } finally { button.disabled = false; }
+    });
     function parseImportCookie(text) {
       const source = text.trim();
       const readCookieHeader = (headers) => {
@@ -1912,7 +1943,7 @@
         if (saved?.directoryLoaded === false) {
           const note = saved.localNote || '账号已保存，模型目录尚未更新。';
           if (saved.googleError) showGoogleError(saved.googleError, note);
-          else showMessage(note);
+          else showMessage(note, 'info');
         } else showMessage('账号已导入。');
       } catch (error) {
         if (error.googleError) showGoogleError(error.googleError, error.message);
@@ -1930,16 +1961,11 @@
     }
     function resumePageRefresh() {
       void refreshStatus(); void watchProgress();
-      if ($('diagnosticsPanel').open) void refreshDiagnostics();
+      if ($('diagnosticsPanel').open) void refreshDiagnostics(state.diagnosticsPage);
     }
     document.addEventListener('visibilitychange', () => { if (document.hidden) pausePageRefresh(); else resumePageRefresh(); });
     window.addEventListener('pagehide', () => { pausePageRefresh(); hideMessage(); $('cookieText').value = ''; validateImportCookie(); });
     window.addEventListener('pageshow', (event) => { if (event.persisted) resumePageRefresh(); });
-    if (window.ResizeObserver) {
-      new ResizeObserver(([entry]) => {
-        document.documentElement.style.setProperty('--shelf-height', Math.ceil(entry.target.getBoundingClientRect().height) + 'px');
-      }).observe($('recordShelf'));
-    }
     function rememberPanels(panels) {
       for (const panel of panels) {
         const key = 'gggateway.panel.' + panel.id;
@@ -1953,6 +1979,38 @@
       }
     }
     rememberPanels(document.querySelectorAll('.sidebar details[id]'));
+    $('settings').addEventListener('click', () => $('appearanceDialog').showModal());
+    $('chooseModels').addEventListener('click', () => $('modelPicker').showModal());
+    if (window.ResizeObserver) {
+      new ResizeObserver(([entry]) => {
+        document.documentElement.style.setProperty('--shelf-height', Math.ceil(entry.target.getBoundingClientRect().height) + 'px');
+      }).observe($('recordShelf'));
+    }
+    const compactScreen = window.matchMedia('(max-width: 1050px)');
+    function setSidebar(open) {
+      const wasOpen = document.body.classList.contains('drawer-open');
+      const visible = open && compactScreen.matches;
+      document.body.classList.toggle('drawer-open', visible);
+      $('openSidebar').setAttribute('aria-expanded', String(visible));
+      $('recordsArea').inert = visible;
+      document.querySelector('.masthead').inert = visible;
+      document.querySelector('.skip-link').inert = visible;
+      if (visible) {
+        $('closeSidebar').focus();
+      } else if (wasOpen) {
+        hideAccountEmails(); hideConnection();
+        (compactScreen.matches ? $('openSidebar') : $('managementArea')).focus({ preventScroll: true });
+      }
+    }
+    $('openSidebar').addEventListener('click', () => setSidebar(true));
+    $('closeSidebar').addEventListener('click', () => setSidebar(false));
+    $('sideMask').addEventListener('click', () => setSidebar(false));
+    compactScreen.addEventListener('change', () => setSidebar(false));
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && document.body.classList.contains('drawer-open') && !document.querySelector('dialog[open]')) {
+        event.preventDefault(); setSidebar(false);
+      }
+    });
     // Both pages share one local aggregate. Coalesce membership and archive changes.
     const balanceUi = { request: null, timer: null, changed: null, pending: false, motion: null, returnTo: 0 };
     function stopBalance() {
@@ -2064,7 +2122,7 @@
       $('balancePage').hidden = !open; $('recordsPage').hidden = open; $('overviewPanel').hidden = open;
       $('resultsTitle').textContent = open ? '模型余额' : '生成记录';
       $('showBalance').setAttribute('aria-expanded', String(open));
-      $('resultsButton').hidden = open;
+      $('refreshRecordsControl').hidden = open;
       $('balanceBack').hidden = $('balanceRefresh').hidden = !open;
       window.scrollTo(0, open ? 0 : balanceUi.returnTo);
       $(open ? 'balanceBack' : 'showBalance').focus({ preventScroll: true });

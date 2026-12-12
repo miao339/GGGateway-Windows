@@ -12,28 +12,14 @@ const source = html.slice(start, end);
 const origin = 'http://127.0.0.1:21234';
 const connection = { baseUrl: origin + '/v1', apiKey: 'synthetic-key', keyRequired: true };
 
-test('replay port edits and revocation survive stale status replies and never fetch a key', async () => {
+test('opening the connection panel neither exposes nor writes an extension port', () => {
+  assert.doesNotMatch(html, /replayPortForm|replayPortInput|saveReplayPort|replayTavernPort/);
+  assert.doesNotMatch(html, /\/__ggw\/connection\/replay-port/);
   const f = fixture();
   f.open();
-  const input = f.$('replayPortInput');
-  const form = f.$('replayPortForm');
-  form.reportValidity = () => true;
-  f.respond(async (_path, { body }) => ({ port: body.port }));
-
-  f.context.renderReplayPort(18081, 0);
-  assert.equal(input.value, '18081');
-  input.value = '8123';
-  input.handlers.input();
-  f.context.renderReplayPort(18081, 0);
-  assert.equal(input.value, '8123');
-  await form.handlers.submit({ preventDefault() {} });
-  f.context.renderReplayPort(18081, 0);
-  assert.equal(input.value, '8123');
-  input.value = '';
-  input.handlers.input();
-  await form.handlers.submit({ preventDefault() {} });
-  assert.deepEqual(f.requests.map(({ path }) => path), Array(2).fill('/__ggw/connection/replay-port'));
-  assert.deepEqual(f.requests.map(({ options }) => options.body.port), [8123, null]);
+  f.context.renderConnectionAddress(origin + '/v1');
+  f.open(false);
+  assert.deepEqual(f.requests, []);
 });
 
 function fixture() {
@@ -76,7 +62,7 @@ function fixture() {
 
 test('the address uses the page or status URL and opening the panel does not fetch a key', async () => {
   const f = fixture();
-  assert.doesNotMatch(html, /本地候选版/);
+  assert.doesNotMatch(html, /18765|本地候选版/);
   assert.equal(f.$('baseUrl').textContent, origin + '/v1');
   assert.equal(f.$('connectionUrl').textContent, origin + '/v1');
   f.context.renderConnectionAddress('http://localhost:21234/v1');

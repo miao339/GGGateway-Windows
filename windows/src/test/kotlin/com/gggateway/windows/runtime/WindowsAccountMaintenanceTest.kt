@@ -236,7 +236,8 @@ class WindowsAccountMaintenanceTest {
         val initial = WindowsPreferences()
         val store = WindowsPreferencesStore(root)
         store.save(initial.copy(
-            config = initial.config.copy(port = port, proxyUrl = "http://127.0.0.1:9"),
+            config = initial.config.copy(port = port, proxyUrl = "http://127.0.0.1:9",
+                signerExecutable = root.resolve("missing-synthetic.exe").toString()),
             gateway = initial.gateway.copy(
                 config = initial.gateway.config.copy(port = port, ipv6Loopback = false),
                 // Leave all accounts disabled during gateway startup to skip upstream catalog calls.

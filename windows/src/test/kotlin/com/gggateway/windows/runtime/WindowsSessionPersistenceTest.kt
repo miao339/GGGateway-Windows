@@ -50,7 +50,8 @@ class WindowsSessionPersistenceTest {
         val root = Files.createTempDirectory("gg-session-persistence-test-")
         val port = ServerSocket(0).use { it.localPort }
         val initial = WindowsPreferences()
-        val configured = initial.copy(config = initial.config.copy(port = port, proxyUrl = "http://127.0.0.1:1"), gateway = initial.gateway.copy(
+        val configured = initial.copy(config = initial.config.copy(port = port, proxyUrl = "http://127.0.0.1:1",
+            signerExecutable = root.resolve("missing-invented-signer.exe").toString()), gateway = initial.gateway.copy(
             config = initial.gateway.config.copy(port = port, ipv6Loopback = false), accounts = listOf(source)),
             materials = listOf(WindowsStoredMaterial(source.id, source.revision,
                 if (expired) 1 else System.currentTimeMillis() + 60_000, "invented-agent", "invented-initial-api-key",
@@ -70,7 +71,7 @@ class WindowsSessionPersistenceTest {
             runtime.sessions.acceptCookies(account.id, account.revision, Playground.RPC + "/GenerateContent", listOf(
                 "TOKEN=first; Path=/\$rpc; Secure",
                 "TOKEN=last; Path=/\$rpc; Secure",
-                "SAPISID=synthetic-updated-cookie; Domain=google.com; Path=/; Secure",
+                "SAPISID=invented-renewed-cookie; Domain=google.com; Path=/; Secure",
             ), false)
             runtime.sessions.afterSigning(account.id, account.revision, mapOf("User-Agent" to "invented-next-agent",
                 "X-Goog-Api-Key" to "invented-next-api-key", "X-Goog-Ext-Invented" to "invented-next-template"))
@@ -87,12 +88,12 @@ class WindowsSessionPersistenceTest {
             val restored = WindowsSessionMaterialStore().apply { register(savedAccount, savedMaterial.expiresAtEpochMillis,
                 savedAccount.storedCookies, savedMaterial.userAgent, savedMaterial.apiKey, savedMaterial.templateHeaders) }
             val snapshot = restored.snapshot(savedAccount.id, false)
-            assertTrue(snapshot.material.upstreamCookies.contains("SAPISID=synthetic-updated-cookie"))
+            assertTrue(snapshot.material.upstreamCookies.contains("SAPISID=invented-renewed-cookie"))
             assertFalse(snapshot.material.upstreamCookies.contains("invented-studio-cookie"))
             assertTrue(snapshot.material.studioCookies.contains("LOCAL=invented-three"))
             assertFalse(snapshot.material.studioCookies.contains("TOKEN="))
             assertEquals("invented-next-template", snapshot.material.templateHeaders["x-goog-ext-invented"])
-            assertFalse(restored.exportSnapshot(account.id, account.revision).toString().contains("synthetic-updated-cookie"))
+            assertFalse(restored.exportSnapshot(account.id, account.revision).toString().contains("invented-renewed-cookie"))
         }
     }
 
@@ -102,7 +103,7 @@ class WindowsSessionPersistenceTest {
         fixture(expired = true, source = source, metadata = { authUser, agent, bridge ->
             assertEquals(2, authUser); assertEquals(EXPECTED_FIREFOX_USER_AGENT, agent)
             assertTrue(bridge.cookiesFor(Playground.chatUrl(2)).contains("LOCAL=invented-two"))
-            bridge.acceptSetCookies(Playground.chatUrl(2), listOf("SID=synthetic-refreshed; Path=/; Secure"))
+            bridge.acceptSetCookies(Playground.chatUrl(2), listOf("SID=invented-refreshed; Path=/; Secure"))
             page()
         }, directory = { id, allowDisabled ->
             directoryCalls++; assertEquals(account.id, id); assertTrue(allowDisabled); true

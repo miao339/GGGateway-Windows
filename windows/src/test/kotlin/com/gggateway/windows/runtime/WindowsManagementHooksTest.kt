@@ -80,8 +80,8 @@ class WindowsManagementHooksTest {
         block: suspend (Fixture) -> Unit): Unit = runBlocking {
         val root = Files.createTempDirectory("gg-windows-management-test-")
         val port = ServerSocket(0).use { it.localPort }
-        val config = WindowsRuntimeConfig(port = port, proxyUrl = "http://127.0.0.1:9")
-        val empty = WindowsPreferences(config = config, replayTavernPort = 18081, gateway = GatewayPreferences(
+        val config = WindowsRuntimeConfig(port = port, proxyUrl = "http://127.0.0.1:9", signerExecutable = root.resolve("not-a-real-signer.exe").toString())
+        val empty = WindowsPreferences(config = config, gateway = GatewayPreferences(
             config = GatewayConfig(port = port, apiKey = "synthetic-existing-local-key"),
         ))
         val initial = if (account == null) empty else empty.copy(
@@ -209,10 +209,10 @@ class WindowsManagementHooksTest {
         assertEquals(200, status.statusCode())
         assertFalse(status.body().contains(fixture.key))
         assertEquals(403, fixture.request("/__ggw/status", management = true, origin = "https://untrusted.invalid").statusCode())
-        assertEquals(401, fixture.request("/__ggw/connection", bearer = false, management = true, origin = "http://127.0.0.1:18081").statusCode())
+        assertEquals(401, fixture.request("/__ggw/connection", bearer = false, management = true, origin = "http://127.0.0.1:8008").statusCode())
         val connection = fixture.request("/__ggw/connection", bearer = false, management = true)
         assertEquals(fixture.key, Json.parseToJsonElement(connection.body())["apiKey"].text)
-        assertEquals(200, fixture.request("/__ggw/results", origin = "http://127.0.0.1:18081").statusCode())
+        assertEquals(200, fixture.request("/__ggw/results", origin = "http://127.0.0.1:8008").statusCode())
         assertFalse(Files.exists(fixture.root.resolve("signer-state")))
     }
 
@@ -220,11 +220,11 @@ class WindowsManagementHooksTest {
         val setting = "/__ggw/connection/replay-port"
         val results = "/__ggw/results"
         val newOrigin = "http://localhost:8123"
-        val initialOrigin = "http://127.0.0.1:18081"
+        val legacyOrigin = "http://127.0.0.1:8008"
         val change = buildJsonObject { put("port", 8123) }
 
         assertEquals(403, fixture.request(results, origin = newOrigin).statusCode())
-        assertEquals(401, fixture.request(setting, change, origin = initialOrigin, management = true, bearer = false).statusCode())
+        assertEquals(401, fixture.request(setting, change, origin = legacyOrigin, management = true, bearer = false).statusCode())
         assertEquals(200, fixture.request(setting, change, management = true, bearer = false).statusCode())
         assertEquals(8123, WindowsPreferencesStore(fixture.root).load().replayTavernPort)
         val preflight = fixture.request(results, origin = newOrigin, method = "OPTIONS", bearer = false)
@@ -232,7 +232,7 @@ class WindowsManagementHooksTest {
         assertEquals(newOrigin, preflight.headers().firstValue("Access-Control-Allow-Origin").orElse(null))
         assertEquals(401, fixture.request(results, origin = newOrigin, bearer = false).statusCode())
         assertEquals(200, fixture.request(results, origin = newOrigin).statusCode())
-        assertEquals(403, fixture.request(results, origin = initialOrigin).statusCode())
+        assertEquals(403, fixture.request(results, origin = legacyOrigin).statusCode())
         assertEquals(401, fixture.request("/__ggw/connection", origin = newOrigin, management = true, bearer = false).statusCode())
         for (bad in listOf(JsonPrimitive(0), JsonPrimitive(65536), JsonPrimitive("8123"), JsonPrimitive(1.5))) {
             assertEquals(400, fixture.request(setting, buildJsonObject { put("port", bad) }, management = true).statusCode())
@@ -291,7 +291,7 @@ class WindowsManagementHooksTest {
         assertEquals(401, fixture.request(path, bearer = false).statusCode())
         assertEquals(404, fixture.request(path).statusCode())
         assertEquals(403, fixture.request(path, bearer = false, management = true, origin = "https://untrusted.invalid").statusCode())
-        assertEquals(401, fixture.request(path, bearer = false, management = true, origin = "http://127.0.0.1:18081").statusCode())
+        assertEquals(401, fixture.request(path, bearer = false, management = true, origin = "http://127.0.0.1:8008").statusCode())
         assertEquals(403, fixture.request(path, bearer = false, management = true,
             headers = mapOf("Sec-Fetch-Site" to "cross-site")).statusCode())
         for (cursor in listOf("invalid", "a".repeat(65))) {
@@ -440,7 +440,7 @@ class WindowsManagementHooksTest {
         val path = "/__ggw/connection/key"
         val change = buildJsonObject { put("apiKey", "synthetic-new-key") }
         assertEquals(404, fixture.request(path, change).statusCode())
-        assertEquals(401, fixture.request(path, change, bearer = false, management = true, origin = "http://127.0.0.1:18081").statusCode())
+        assertEquals(401, fixture.request(path, change, bearer = false, management = true, origin = "http://127.0.0.1:8008").statusCode())
         assertEquals(403, fixture.request(path, change, bearer = false, management = true, origin = "https://untrusted.invalid").statusCode())
         assertEquals(401, fixture.request(path, change, bearer = false, management = true, origin = "http://127.0.0.1:${fixture.port}",
             headers = mapOf("Sec-Fetch-Site" to "cross-site")).statusCode())
@@ -468,7 +468,7 @@ class WindowsManagementHooksTest {
         val ownOrigin = "http://127.0.0.1:${fixture.port}"
         assertEquals(200, fixture.request(path, bearer = false, origin = ownOrigin,
             headers = mapOf("Sec-Fetch-Site" to "same-origin")).statusCode())
-        for (origin in listOf("https://untrusted.invalid", "null", "http://127.0.0.1:18081")) {
+        for (origin in listOf("https://untrusted.invalid", "null", "http://127.0.0.1:8008")) {
             for (method in listOf("GET", "OPTIONS")) {
                 val denied = fixture.request(path, bearer = false, origin = origin, method = method)
                 assertEquals(403, denied.statusCode())
@@ -564,7 +564,7 @@ class WindowsManagementHooksTest {
             val payload = Json.parseToJsonElement(response.body())
             assertEquals(expected, payload["records"].items.size)
             assertEquals(23, payload["total"].integer)
-            assertEquals(50_000_000L, payload["maxStorageBytes"].long)
+            assertEquals(100_000_000L, payload["maxStorageBytes"].long)
             assertEquals(populatedVersion, payload["version"].text)
         }
         assertEquals(400, fixture.request("/__ggw/results?page=0", bearer = false, management = true).statusCode())

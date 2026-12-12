@@ -1,7 +1,14 @@
 package com.gggateway.windows.runtime
 
 import com.gggateway.gateway.*
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.*
 
@@ -71,13 +78,30 @@ class WindowsLocalBalanceTest {
         assertNull(row(WindowsLocalBalance.estimate(now, emptyMap(), emptyList()))["remainingRequests"])
     }
 
-    @Test fun aReadOnlySnapshotOmitsAccountIdentifiersAndAnythingExceptModelTotals() {
-        val value = WindowsLocalBalance.estimate(now, mapOf(alpha to AccountTier.PRO), listOf(call()))
-        assertEquals(setOf("asOf", "resetAt", "accounts", "unknownTiers", "retained", "active", "models"), value.keys)
-        assertEquals(setOf("model", "included", "missing", "remainingRequests", "remainingTokens",
-            "maxRequests", "maxTokens"), row(value).keys)
-        assertFalse(value.toString().contains(alpha))
-        assertEquals(setOf("model", "included", "missing"),
-            row(WindowsLocalBalance.estimate(now, emptyMap(), emptyList())).keys)
+    @Test fun onlyLocalManagementMayReadAggregateAndNoContentIsReturned(): Unit = runBlocking {
+        val root = Files.createTempDirectory("gg-local-balance-synthetic-")
+        val port = ServerSocket(0).use { it.localPort }
+        val prefs = WindowsPreferences(config = WindowsRuntimeConfig(port = port, proxyUrl = "http://127.0.0.1:9",
+            signerExecutable = root.resolve("not-a-real-signer.exe").toString()))
+        WindowsPreferencesStore(root).save(prefs)
+        val runtime = WindowsRuntime(root)
+        try {
+            runtime.start(WindowsManagementHooks(runtime, root))
+            val client = HttpClient.newHttpClient()
+            fun read(management: Boolean): HttpResponse<String> {
+                val req = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/__ggw/balance"))
+                if (management) req.header("X-GGW-Management", "1")
+                return client.send(req.GET().build(), HttpResponse.BodyHandlers.ofString())
+            }
+            assertNotEquals(200, read(false).statusCode())
+            val response = read(true)
+            assertEquals(200, response.statusCode())
+            val value = Json.parseToJsonElement(response.body()).jsonObject
+            assertEquals(setOf("asOf", "resetAt", "accounts", "unknownTiers", "retained", "active", "models"), value.keys)
+            assertEquals(0L, value.number("accounts"))
+            assertEquals(setOf("model", "included", "missing"), row(value).keys)
+        } finally {
+            runtime.close(); root.toFile().deleteRecursively()
+        }
     }
 }

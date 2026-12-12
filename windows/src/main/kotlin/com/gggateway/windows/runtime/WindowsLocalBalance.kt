@@ -26,10 +26,9 @@ internal object WindowsLocalBalance {
 
     suspend fun snapshot(runtime: WindowsRuntime): JsonObject {
         val now = Instant.now()
-        val snapshot = runtime.state.snapshot
-        val accounts = snapshot.accounts.associate { it.id to it.tier }
+        val accounts = runtime.state.snapshot.accounts.associate { it.id to it.tier }
         val records = runtime.records.queryRange(start(now).toEpochMilli(), now.toEpochMilli() + 1)
-        return estimate(now, accounts, records, snapshot.config.retainInvocations)
+        return estimate(now, accounts, records, runtime.state.snapshot.config.retainInvocations)
     }
 
     internal fun estimate(now: Instant, tiers: Map<String, AccountTier>, records: List<InvocationRecord>,

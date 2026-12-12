@@ -125,28 +125,29 @@ test('bulk actions only affect their own model group and save the exact API IDs'
   assert.match(f.$('modelSummary').textContent, /4 \/ 4/);
 });
 
-test('a status snapshot requested before deletion cannot restore a removed account', async () => {
+test('a status read started before deletion cannot repaint the removed account', async () => {
   const f = fixture();
-  f.render([account]); f.confirm(true);
-  const start = html.indexOf('    function scheduleStatus()');
+  const start = html.indexOf('    async function refreshStatus()');
   const end = html.indexOf('    async function refreshAccount(id)', start);
-  assert.ok(start > 0 && end > start);
+  assert.ok(start >= 0 && end > start);
+  const errors = [];
   Object.assign(f.context, {
     replayPortUi: { revision: 0 }, liveProgress: { online: false }, phaseNames: {},
-    renderConnectionAddress() {}, renderReplayPort() {}, renderRegionPause() {},
-    renderReplayStatus() {}, refreshRecordsForVersion() {}, refreshDiagnosticsForVersion() {},
-    count: String, setTimeout: () => 1, clearTimeout() {},
+    setTimeout: () => 1, clearTimeout() {}, scheduleStatus() {}, renderReplayStatus() {},
+    renderRegionPause() {}, renderConnectionAddress() {}, renderReplayPort() {},
+    refreshRecordsForVersion() {}, refreshDiagnosticsForVersion() {}, count: String,
+    errorAt(_id, message) { if (message) errors.push(message); },
   });
   vm.runInContext(html.slice(start, end), f.context);
-  const statuses = [];
-  f.respond((path) => path.endsWith('/status') ? new Promise((resolve) => statuses.push(resolve)) : {});
-  const initial = f.context.refreshStatus();
+  f.render([account]); f.confirm(true);
+  const status = [];
+  f.respond((path) => path === '/__ggw/status' ? new Promise((resolve) => status.push(resolve)) : {});
+  const pending = f.context.refreshStatus();
   await f.context.deleteAccount(account.id);
-  assert.equal(f.$('accounts').children.length, 0);
-  statuses[0]({ accounts: [account] }); await initial;
-  assert.equal(f.$('accounts').children.length, 0);
-  assert.equal(statuses.length, 2);
-  statuses[1]({ accounts: [] }); await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(f.context.state.statusBusy, false);
-  assert.equal(f.$('accounts').children.length, 0);
+  status[0]({ accounts: [account] }); await pending;
+  assert.doesNotMatch(f.text(), /虚构账号/);
+  assert.equal(status.length, 2);
+  status[1]({ accounts: [] }); await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.$('availableCount').textContent, '0');
+  assert.equal(f.$('accountSummary').textContent, '0 个账号'); assert.deepEqual(errors, []);
 });

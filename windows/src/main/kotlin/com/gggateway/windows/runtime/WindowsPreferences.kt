@@ -48,7 +48,7 @@ internal data class WindowsRuntimeConfig(
         preferenceCheck(host.lowercase(Locale.ROOT) in setOf("127.0.0.1", "::1", "localhost"))
         preferenceCheck(port in GatewayConfig.PORT_RANGE)
         preferenceCheck(proxyMode.lowercase(Locale.ROOT) in setOf("auto", "direct", "manual"))
-        // An empty proxyUrl is valid in auto and direct mode; manual mode requires a usable address.
+        // 空 proxyUrl 在 auto / direct 下是合法的；manual 必须给地址。
         if (proxyUrl.isNotEmpty()) {
             val proxy = try { URI(proxyUrl) } catch (_: Exception) { null }
             preferenceCheck(proxy != null && proxy.scheme.equals("http", true) &&

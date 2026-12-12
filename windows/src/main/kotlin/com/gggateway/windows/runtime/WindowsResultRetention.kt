@@ -9,7 +9,6 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.attribute.FileTime
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -20,9 +19,9 @@ internal class WindowsResultBudgetExceeded(cause: Throwable? = null) : Exception
 
 internal class WindowsResultRetention(
     private val root: Path,
-    val maxBytes: Long = 50_000_000L,
+    val maxBytes: Long = 100_000_000L,
     private val nowMillis: () -> Long = System::currentTimeMillis,
-    private val graceMillis: Long = 24L * 60 * 60 * 1_000,
+    private val clearRetentionMillis: Long = 24L * 60 * 60 * 1_000,
     private val deleteTree: (Path) -> Unit = ::deleteWindowsResultTree,
 ) : AutoCloseable {
     private val lock = Any()
@@ -40,7 +39,7 @@ internal class WindowsResultRetention(
     val versions = revision.map(::stamp)
     private fun noteChange() { revision.value += 1 }
 
-    init { require(maxBytes > 0 && graceMillis > 0) }
+    init { require(maxBytes > 0 && clearRetentionMillis > 0) }
 
     fun begin(id: String) = synchronized(lock) {
         check(!closed)
@@ -91,8 +90,9 @@ internal class WindowsResultRetention(
 
     fun visibleIds(): List<String> = synchronized(lock) {
         maintainLocked()
-        val visible = directories().filter { it.fileName.toString() !in active && !Files.exists(it.resolve(CLEARED), NOFOLLOW_LINKS) }
-        newestFirst(visible).map { it.fileName.toString() }
+        directories().filter { it.fileName.toString() !in active && !Files.exists(it.resolve(CLEARED), NOFOLLOW_LINKS) }
+            .sortedWith(compareByDescending<Path> { created(it) }.thenByDescending { it.fileName.toString() })
+            .map { it.fileName.toString() }
     }
 
     /** Store callers already hold the store lock; callbacks never acquire it in reverse order. */
@@ -105,7 +105,9 @@ internal class WindowsResultRetention(
     /** Hidden immediately. The on-disk deadline survives restart; the hard size limit still wins. */
     fun clearAll(): Int = synchronized(lock) {
         maintainLocked()
-        val marker = deadline(nowMillis()).toString().toByteArray()
+        val now = nowMillis()
+        val deadline = if (now > Long.MAX_VALUE - clearRetentionMillis) Long.MAX_VALUE else now + clearRetentionMillis
+        val marker = deadline.toString().toByteArray()
         var cleared = 0
         for (destination in directories().sortedBy(::created)) {
             val id = destination.fileName.toString()
@@ -148,7 +150,6 @@ internal class WindowsResultRetention(
         // A page is one point-in-time view, including nested readVisible/usage queries.
         if (snapshotDepth > 0) return
         val now = nowMillis()
-        val generations = mutableListOf<Path>()
         for (destination in directories()) {
             if (destination.fileName.toString() in active) continue
             val marker = destination.resolve(CLEARED)
@@ -159,47 +160,15 @@ internal class WindowsResultRetention(
                     remove(destination)
                     noteChange()
                 }
-            } else if (!Files.isRegularFile(destination.resolve("diagnostic.json"), NOFOLLOW_LINKS)) {
-                generations.add(destination)
             }
         }
-        maintainGenerationCount(generations, now)
         makeRoom(0)
     }
-
-    private fun maintainGenerationCount(generations: List<Path>, now: Long) {
-        val ordered = if (generations.size > PROTECTED_GENERATIONS) newestFirst(generations) else generations
-        for ((index, directory) in ordered.withIndex()) {
-            val marker = directory.resolve(OVERFLOW_SINCE)
-            if (index < PROTECTED_GENERATIONS) {
-                // A record promoted back into the newest 100 gets a fresh grace period next time.
-                if (Files.exists(marker, NOFOLLOW_LINKS)) Files.delete(marker)
-            } else if (Files.isRegularFile(marker, NOFOLLOW_LINKS)) {
-                val since = Files.getLastModifiedTime(marker, NOFOLLOW_LINKS).toMillis()
-                if (now >= deadline(since)) {
-                    remove(directory)
-                    noteChange()
-                }
-            } else {
-                // The timestamp is the first observed overflow. An empty marker costs no archive bytes.
-                Files.createFile(marker)
-                Files.setLastModifiedTime(marker, FileTime.fromMillis(now))
-            }
-        }
-    }
-
-    private fun deadline(since: Long): Long =
-        if (since > Long.MAX_VALUE - graceMillis) Long.MAX_VALUE else since + graceMillis
-
-    private fun newestFirst(paths: List<Path>): List<Path> =
-        paths.map { path -> path to created(path) }
-            .sortedWith(compareByDescending<Pair<Path, Long>> { it.second }.thenByDescending { it.first.fileName.toString() })
-            .map { it.first }
 
     private fun makeRoom(extra: Long) {
         var used = size(root)
         if (used <= maxBytes - extra) return
-        for (destination in newestFirst(directories().filter { it.fileName.toString() !in active }).asReversed()) {
+        for (destination in directories().filter { it.fileName.toString() !in active }.sortedWith(compareBy<Path> { created(it) }.thenBy { it.fileName.toString() })) {
             val bytes = size(destination)
             remove(destination)
             noteChange()
@@ -238,12 +207,7 @@ internal class WindowsResultRetention(
 
     private fun remove(path: Path) = deleteTree(path)
 
-    private companion object {
-        const val PROTECTED_GENERATIONS = 100
-        const val CREATED = ".created-at"
-        const val CLEARED = ".clear-after"
-        const val OVERFLOW_SINCE = ".overflow-since"
-    }
+    private companion object { const val CREATED = ".created-at"; const val CLEARED = ".clear-after" }
 }
 
 private fun deleteWindowsResultTree(path: Path) {

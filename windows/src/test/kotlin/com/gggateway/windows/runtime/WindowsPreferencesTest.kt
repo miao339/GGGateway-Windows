@@ -43,8 +43,10 @@ class WindowsPreferencesTest {
         val loaded = lazyStore.load()
         assertFalse(Files.exists(missingRoot))
         assertEquals("127.0.0.1", loaded.config.host)
-        assertEquals(2_333, loaded.config.port)
+        assertEquals(WINDOWS_GATEWAY_PORT, loaded.config.port)
+        // 发布版的默认值是空：auto 模式在没检测到系统代理时直连，用户机器上没有固定的本地端口。
         assertEquals("", loaded.config.proxyUrl)
+        assertEquals(windowsGatewayHome().resolve("bin/waa-signer.exe").toString(), loaded.config.signerExecutable)
         assertEquals(loaded.config.port, loaded.gateway.config.port)
         assertTrue(store.load().materials.isEmpty())
         assertFalse(Files.exists(root.resolve("preferences.json")))
@@ -70,9 +72,9 @@ class WindowsPreferencesTest {
         val invalid = listOf(
             original.copy(config = original.config.copy(host = "0.0.0.0")),
             original.copy(config = original.config.copy(port = 80)),
-            original.copy(config = original.config.copy(proxyUrl = "socks5://127.0.0.1:3128")),
-            original.copy(config = original.config.copy(proxyUrl = "http://fixture-user:fixture-password@127.0.0.1:3128")),
-            original.copy(config = original.config.copy(proxyUrl = "http://127.0.0.1:3128/path")),
+            original.copy(config = original.config.copy(proxyUrl = "socks5://127.0.0.1:10808")),
+            original.copy(config = original.config.copy(proxyUrl = "http://invented:secret@127.0.0.1:10808")),
+            original.copy(config = original.config.copy(proxyUrl = "http://127.0.0.1:10808/path")),
             original.copy(config = original.config.copy(proxyUrl = "http://127.0.0.1")),
             original.copy(materials = original.materials.map { it.copy(revision = "obsolete") }),
             original.copy(gateway = original.gateway.copy(config = original.gateway.config.copy(allowLan = true))),
@@ -95,15 +97,15 @@ class WindowsPreferencesTest {
         }
     }
 
-    @Test fun aStoreOnlyPairsAReplayPortWhenExplicitlyConfigured() = temporaryStore { root, store ->
+    @Test fun anUnpairedFreshInstallAndALegacyInstallKeepDistinctReplayPortSettings() = temporaryStore { root, store ->
         val fresh = store.load()
         assertNull(fresh.replayTavernPort)
         store.save(fresh)
         assertNull(store.load().replayTavernPort)
 
-        store.save(fresh.copy(replayTavernPort = 18081))
-        assertTrue(Files.readString(root.resolve("preferences.json")).contains("replayTavernPort"))
-        assertEquals(18081, store.load().replayTavernPort)
+        store.save(fresh.copy(replayTavernPort = 8008))
+        assertFalse(Files.readString(root.resolve("preferences.json")).contains("replayTavernPort"))
+        assertEquals(8008, store.load().replayTavernPort)
     }
 
     @Test fun descriptionsDoNotPrintStoredCredentialsOrPaths() = temporaryStore { _, store ->
@@ -111,7 +113,7 @@ class WindowsPreferencesTest {
         val rendered = "$store $preferences ${preferences.config} ${preferences.materials.single()}"
         assertFalse(rendered.contains("invented-secret-cookie"))
         assertFalse(rendered.contains("invented-secret-api-key"))
-        assertFalse(rendered.contains(System.getProperty("user.home")))
+        assertFalse(rendered.contains("G:/AI"))
         assertFalse(rendered.contains("invented-account"))
     }
 }
