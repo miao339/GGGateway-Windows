@@ -246,9 +246,9 @@
     .section-head > span { color: var(--muted); font-size: 12px; }
     #liveBody { min-height: 0; max-height: min(28dvh, 252px); overflow: auto; scrollbar-width: thin; flex: 1; display: flex; flex-direction: column; }
     #liveBody > * { flex-shrink: 0; }
-    #liveBody:has(.armed-replay:not([hidden])) #progressEmpty { display: none; }
+    #liveBody:has(.armed-replay:not([hidden]), #replayActivity:not([hidden])) #progressEmpty { display: none; }
     .ledger-overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: var(--sidepaper); }
-    .live-sheet, #pageStats { min-width: 0; padding: 15px clamp(17px,1.8vw,30px); }
+    .live-sheet, #showBalance { min-width: 0; padding: 15px clamp(17px,1.8vw,30px); }
     .sheet-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
     #progressTotal { color: var(--muted); font: 13px var(--mono); }
     .live-sheet { display: flex; flex-direction: column; }
@@ -259,7 +259,7 @@
     .progress-row:last-child { padding-bottom: 0; }
     #progressRows:has(> .progress-row:nth-child(3)) .progress-row { padding-block: 6px; row-gap: 2px; }
     .progress-row + .progress-row,
-    #liveBody:has(.armed-replay:not([hidden])) #progressPanel { border-top: 1px dashed var(--line); }
+    #liveBody:has(.armed-replay:not([hidden]), #replayActivity:not([hidden])) #progressPanel { border-top: 1px dashed var(--line); }
     .progress-phase { align-self: start; font-size: 12px; line-height: 20px; color: var(--amber); display: flex; align-items: center; gap: 7px; }
     .progress-phase::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
     .progress-phase.generating { color: var(--green); }
@@ -273,11 +273,69 @@
     .progress-stats .record-rate::before { content: attr(data-label) " "; }
     .progress-stats .record-rate::after { content: " Token/s"; }
     .progress-stats .record-total::before { content: "总 Token "; }
-    #pageStats { border-inline-start: 1px solid var(--line); }
-    #pageStats dl { display: grid; grid-template-columns: 1fr auto; row-gap: 10px; color: var(--muted); margin: 13px 0 0; align-items: baseline; }
-    #pageStats dd { text-align: end; margin: 0; color: var(--ink); font: 600 14px/1.6 var(--mono); }
-    #pageStats dt, #pageStats dd { min-width: 0; overflow-wrap: anywhere; }
-    #pageStats .subtle { margin-inline-start: auto; }
+    #showBalance {
+      display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: start;
+      background: transparent; border: 0; border-inline-start: 1px solid var(--line); border-radius: 0;
+    }
+    #showBalance:hover, #showBalance:focus-visible { background: var(--soft); }
+    .preview-link { font-size: 12px; color: var(--accent); margin-inline-start: auto; display: flex; align-items: center; gap: 5px; }
+    .preview-link .ico { width: 15px; height: 15px; transition: transform .18s; }
+    #showBalance:hover .ico, #showBalance:focus-visible .ico { transform: translateX(3px); }
+    #previewRows { flex: 1; display: grid; align-content: center; gap: 8px; color: var(--muted); font-size: 13px; }
+    .preview-line { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; }
+    .preview-line:nth-child(n+3) { display: none; }
+    @media (min-width: 1100px) and (min-height: 850px) {
+      .ledger-overview:has(.progress-row:nth-child(2)) .preview-line:nth-child(3) { display: flex; }
+    }
+    .preview-order { font-size: 12px; color: var(--muted); }
+    .preview-line strong { font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
+    .preview-amount { font-variant-numeric: tabular-nums; }
+    .preview-amount.low { color: var(--amber); }
+    .preview-foot { color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .preview-foot span:not(:empty)::before { content: " · "; }
+    .preview-foot span { color: var(--amber); }
+    .sheet-title { font: 700 16px/1.5 var(--serif); }
+    .ledger-actions { display: flex; align-items: center; gap: 8px; }
+    #pageStats { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 12px; margin: 10px 0 16px; }
+    #pageStats b { color: var(--ink); font-family: var(--mono); }
+    #pageCoverage { font-size: 12px; }
+    #balancePage .summary h2, #balanceRows h3 { margin: 0; }
+    #balancePage .balance-value { min-width: 0; overflow-wrap: anywhere; }
+    #balanceBack { display: inline-flex; align-items: center; gap: 5px; }
+    #balancePage .summary { margin-top: 21px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 5px 20px; }
+    #balancePage .summary h2 { font-size: 17px; }
+    #balancePage .summary .subtle { font-family: var(--mono); }
+    .balance-note { font-size: 13px; color: var(--muted); margin: 5px 0 18px; }
+    .balance-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,.65fr) minmax(218px,1fr); gap: 20px 5%; padding: 14px 12px; border-bottom: 1px solid var(--line); align-items: center; }
+    .balance-columns { font-size: 12px; color: var(--muted); padding-block: 9px; border-block: 1px solid var(--edge); }
+    #balanceRows h3 { font: 600 14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; overflow-wrap: anywhere; }
+    .balance-value { font: 13px/1.5 var(--mono); color: var(--muted); }
+    .balance-value b { color: var(--ink); font-size: 15px; font-weight: 500; }
+    .balance-value .limited { color: var(--red); }
+    .balance-value .subtle { display: none; }
+    .balance-rule { height: 3px; background: var(--line); display: block; margin-top: 6px; }
+    .balance-rule i { display: block; height: 100%; background: var(--green); }
+    .balance-rule i.limited { background: var(--accent); }
+    .balance-unknown { color: var(--amber); }
+    #balancePage footer { margin: 16px 0; color: var(--muted); font-size: 12px; }
+    #balanceCount { font-family: var(--mono); }
+    @media (max-width: 1050px) {
+      .balance-grid { grid-template-columns: 1fr 1.4fr; gap: 8px 15px; padding-inline: 3px; }
+      .balance-columns { display: none; }
+      #balanceRows { border-top: 1px solid var(--edge); }
+      #balanceRows .balance-id { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 1px 12px; grid-column: 1 / -1; }
+      .balance-value { font-size: 11px; min-width: 0; overflow-wrap: anywhere; }
+      .balance-value b { font-size: 13px; }
+      .balance-value .subtle { display: block; font-size: 11px; }
+      .ledger-actions { gap: 5px; }
+    }
+    @media (max-width: 375px) {
+      #resultsTitle { font-size: 22px; }
+      .ledger-actions { gap: 1px; }
+      #balanceBack { padding-inline: 6px; }
+      .balance-grid { grid-template-columns: 1fr 1.55fr; gap: 8px; }
+      .balance-value b, .balance-value .subtle { display: block; }
+    }
     .sheet-heading h3 { margin: 0; font: 700 16px/1.5 var(--serif); }
     .progress-phase { white-space: nowrap; }
     .ico { stroke: currentColor; stroke-width: 1.7; fill: none; flex: none; }
@@ -313,16 +371,25 @@
     .record-stats { font-size: 13px; color: var(--muted); margin: 0 0 15px; line-height: 1.9; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .record-stats > span { display: inline-block; margin-inline-end: 1.4em; }
     .record-stats > span:last-child { margin-inline-end: 0; }
-    .record-replay[data-phase=waiting], #replayDetail[data-phase=waiting] { color: var(--amber); background: var(--sand); opacity: 1; border-color: var(--amber); }
+    :is(.record-replay,#replayDetail)[data-phase]:not([data-phase=""]) { opacity: 1; }
+    :is(.record-replay,#replayDetail)[data-phase=waiting], .replay-row[data-phase=waiting] .progress-phase { color: var(--amber); }
+    :is(.record-replay,#replayDetail)[data-phase=playing], .replay-row[data-phase=playing] .progress-phase { color: var(--violet); }
+    :is(.record-replay,#replayDetail)[data-phase=completed] { background: var(--mint); color: var(--green); border-color: var(--green); }
+    .replay-row[data-phase=completed] .progress-phase { color: var(--green); }
+    :is(.record-replay,#replayDetail)[data-phase=failed], .replay-row[data-phase=failed] .progress-phase { color: var(--red); }
+    :is(.record-replay,#replayDetail)[data-phase=cancelled] { color: var(--amber); }
+    :is(.record-replay,#replayDetail)[data-phase=waiting] { background: var(--sand); border-color: var(--amber); }
+    .replay-row[data-phase=cancelled] .progress-phase { color: var(--amber); }
+    .feedback[data-kind=warning] { background: var(--sand); border-color: var(--amber); color: var(--amber); }
     .record-replay.small { min-height: 37px; padding-inline: 9px; }
     .record-replay { background: transparent; border-color: var(--edge); }
     .record-replay:not(:disabled):hover { color: var(--accent); border-color: var(--accent); background: var(--surface); }
     .records-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 16px 0; border-top: 1px solid var(--edge); }
     #resultsEmpty { display: grid; align-content: center; gap: 3px; min-height: 145px; }
     #resultsEmpty strong { color: var(--ink); font-size: 16px; }
-    .armed-replay { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 15px; min-height: 53px; padding-block: 9px; }
+    .armed-replay, .replay-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 15px; min-height: 53px; padding-block: 9px; }
     .armed-replay { grid-template-columns: minmax(0,1fr) auto auto; }
-    .armed-replay .progress-phase { align-self: center; white-space: nowrap; }
+    .armed-replay .progress-phase, .replay-row .progress-phase { align-self: center; white-space: nowrap; }
     #armedSelection:not(:empty) { display: block; margin-top: 3px; }
     #cancelReplay { padding-inline: 10px; font-size: 12px; color: var(--muted); }
 
@@ -433,12 +500,15 @@
       .results-header { padding-bottom: 7px; }
       .results-header h2 { font-size: 23px; }
       .ledger-overview { grid-template-columns: minmax(0,1fr); }
-      .live-sheet, #pageStats { padding: 9px 12px; }
+      .live-sheet, #showBalance { padding: 9px 12px; }
       #progressEmpty { min-height: 26px; margin: 3px 0 0; font-size: 13px; }
-      #pageStats { border-inline-start: 0; border-top: 1px solid var(--line); }
-      #pageStats dl { margin-top: 4px; grid-template-columns: auto 1fr auto 1fr; gap: 5px 7px; }
-      #pageStats dt, #pageStats dd { font-size: 12px; }
-      #pageStats dt:nth-of-type(2) { margin-inline-start: 12px; }
+      #showBalance { gap: 4px; border-inline-start: 0; border-top: 1px solid var(--line); }
+      .sheet-title { font-size: 14px; }
+      #previewRows { gap: 2px; font-size: 12px; }
+      .preview-line { gap: 1px 6px; }
+      .preview-order { display: none; }
+      #pageStats { gap: 3px 12px; }
+      #balanceBack, #balanceRefresh { padding-inline: 7px; font-size: 12px; }
       #liveBody { max-height: min(19dvh,132px); }
       .sheet-heading h3 { font-size: 14px; }
       .record-columns { display: none; }
@@ -527,9 +597,13 @@
         <div id="recordShelf">
           <div class="panel-head results-header">
             <h2 id="resultsTitle">生成记录</h2>
-            <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
+            <div class="ledger-actions">
+              <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
+              <button id="balanceBack" type="button" class="small quiet" hidden>返回记录</button>
+              <button id="balanceRefresh" type="button" class="small" hidden>刷新余额</button>
+            </div>
           </div>
-          <div class="ledger-overview">
+          <div class="ledger-overview" id="overviewPanel">
             <section class="live-sheet" aria-labelledby="progressTitle">
               <div class="sheet-heading"><h3 id="progressTitle">正在生成</h3><span id="progressTotal" aria-live="polite"></span></div>
               <div id="liveBody">
@@ -539,21 +613,35 @@
                   <span class="progress-phase waiting">等待回放</span>
                   <button id="cancelReplay" type="button" class="small">取消回放</button>
                 </div>
+                <div id="replayActivity" role="status" hidden></div>
                 <p id="progressEmpty" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span id="progressHint">正在获取生成状态…</span></p>
                 <div id="progressPanel" role="region" aria-labelledby="progressTitle" hidden>
                   <div id="progressRows"></div>
                 </div>
               </div>
             </section>
-            <section id="pageStats" aria-labelledby="pageStatsTitle">
-              <div class="sheet-heading"><h3 id="pageStatsTitle">本页统计</h3><span class="subtle" id="pageCoverage">仅统计当前页</span></div>
-              <dl>
-                <dt>完整记录</dt><dd id="pageComplete">—</dd>
-                <dt>已知 Token</dt><dd id="pageTokens">—</dd>
-              </dl>
-            </section>
+            <button id="showBalance" type="button" aria-controls="balancePage" aria-expanded="false">
+              <span class="sheet-heading"><span class="sheet-title">模型余额</span><span class="preview-order" id="previewOrder" hidden>余量较少优先</span><span class="preview-link">查看余额<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></span>
+              <span id="previewRows">正在读取本机统计…</span>
+              <span class="preview-foot">本机估算 · 北京时间 16:00 重置<span id="previewNote"></span></span>
+            </button>
           </div>
         </div>
+        <section id="balancePage" aria-labelledby="resultsTitle" hidden>
+          <div class="summary">
+            <h2>本机估算 <span id="balanceCount" class="subtle"></span></h2>
+            <span class="subtle" id="balanceTime" role="status"></span>
+          </div>
+          <p class="balance-note">每日北京时间 16:00 重置。只统计 GGGateway 的本机用量，不含其他地方的使用。</p>
+          <p class="result-warning" id="balanceWarning" hidden></p>
+          <p class="inline-error" id="balanceError" role="alert" hidden></p>
+          <div class="balance-grid balance-columns" aria-hidden="true">
+            <span>模型 / 计入账号</span><span>剩余次数 / 日上限</span><span>剩余 Token / 日上限</span>
+          </div>
+          <div id="balanceRows"></div>
+          <footer>按当前本机账号的套餐分别计算，再按模型汇总。每个账号的次数或 Token 任一用尽，该模型在此账号上的可用余额即为零。仅供参考，不代表上游实时余额。</footer>
+        </section>
+        <div id="recordsPage">
         <div class="section-head"><h3>已生成</h3><span id="resultsSummary">每页十条 · 最多保存 50 MB</span></div>
         <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
         <div id="resultsEmpty" class="empty" hidden><strong>暂无生成记录</strong><span>新记录保存后会自动出现在这里。</span></div>
@@ -562,7 +650,13 @@
         </div>
         <div id="recordList" class="record-list" aria-label="已保存记录" hidden></div>
         <nav id="resultsPages" class="records-pages" aria-label="生成记录分页" hidden><button id="previousResults" type="button" class="small">上一页</button><span id="resultsPageLabel" class="subtle"></span><button id="nextResults" type="button" class="small">下一页</button></nav>
+        <div id="pageStats">
+          <span>本页完整记录 <b id="pageComplete">—</b></span>
+          <span>已知 Token <b id="pageTokens">—</b></span>
+          <span id="pageCoverage">仅统计当前页</span>
+        </div>
         <div class="retention"><p>生成记录和上游诊断共用 50 MB。清空后立即从列表移除，24 小时后删除。空间不足时先删除最旧记录。</p><button id="clearResults" type="button" class="small quiet danger">清空记录</button></div>
+        </div>
       </section>
       <aside class="sidebar" id="managementArea" aria-labelledby="managementTitle" tabindex="-1">
         <div class="panel-head sidebar-heading"><h2 id="managementTitle">管理设置</h2><button id="statusButton" class="small quiet" type="button">刷新状态</button></div>
@@ -657,7 +751,7 @@
   <script>
     'use strict';
     const $ = (id) => document.getElementById(id);
-    const state = { detail: null, selectedId: null, view: 'text', rows: [], page: 1, totalPages: 1, totalRecords: 0, clearBusy: false, replayBusy: false, replayRevision: 0, waitingReplayId: null, regionRevision: 0, statusTimer: null, statusRequest: null, statusBusy: false, listBusy: false, automaticResults: null, recordsVersion: null, diagnosticsVersion: null, diagnosticsPage: 1, diagnosticsTotalPages: 1, diagnosticsBusy: false, importBusy: false, detailSequence: 0, accountFingerprint: null, refreshing: new Set(), regionResumeBusy: false };
+    const state = { detail: null, selectedId: null, view: 'text', rows: [], page: 1, totalPages: 1, totalRecords: 0, clearBusy: false, replayBusy: false, replayRevision: 0, regionRevision: 0, statusTimer: null, statusRequest: null, statusBusy: false, listBusy: false, automaticResults: null, recordsVersion: null, diagnosticsVersion: null, diagnosticsPage: 1, diagnosticsTotalPages: 1, diagnosticsBusy: false, importBusy: false, detailSequence: 0, accountFingerprint: null, refreshing: new Set(), regionResumeBusy: false };
     const viewNames = { text: '正文', thought: '原生思考', tools: '工具原生 JSON', native: '原始响应', export: '完整 JSON' };
     const statusNames = { complete: '完整', completed: '完整', success: '完成', succeeded: '完成', partial: '残片', incomplete: '未完成', failed: '失败', error: '失败', cancelled: '已取消', canceled: '已取消', running: '进行中', pending: '等待中', interrupted: '已中断' };
     const phaseNames = { candidate: '运行中', ready: '就绪', running: '运行中', starting: '启动中', stopped: '已停止', offline: '离线', generation: '普通生成与调度' };
@@ -698,11 +792,11 @@
       $('resumeRegionCalls').disabled = state.regionResumeBusy || Number(status.active) > 0;
       $('resumeRegionCalls').textContent = state.regionResumeBusy ? '恢复中…' : '恢复调用';
     }
-    function showMessage(message, kind = 'info') {
+    function showMessage(message, kind = 'info', duration) {
       clearTimeout(feedbackTimer); $('feedbackMessage').textContent = message;
       $('feedback').dataset.kind = kind; $('feedback').hidden = false;
       $('feedbackAnnouncement').textContent = message;
-      feedbackTimer = setTimeout(hideMessage, kind === 'error' ? 9000 : 4200);
+      feedbackTimer = setTimeout(hideMessage, duration ?? (kind === 'error' ? 9000 : 4200));
     }
     $('feedbackClose').addEventListener('click', hideMessage);
     function errorAt(id, message = '') { $(id).textContent = message; $(id).hidden = !message; }
@@ -894,7 +988,12 @@
           $('availableCount').textContent = count(status.accounts.filter((a) => a.available && a.expired === false && !a.editing && a.enabled).length);
           $('accountSummary').textContent = status.accounts.length + ' 个账号' + (status.proxyUrl ? ' · 已配置代理' : '');
           const fingerprint = JSON.stringify(status.accounts) + JSON.stringify([...state.refreshing]);
-          if (fingerprint !== state.accountFingerprint) { renderAccounts(status.accounts); state.accountFingerprint = fingerprint; }
+          if (fingerprint !== state.accountFingerprint) {
+            const membership = JSON.stringify(status.accounts.map(({id, tier}) => [id, tier]));
+            if (state.balanceAccounts !== undefined && membership !== state.balanceAccounts) state.balanceChanged?.();
+            state.balanceAccounts = membership;
+            renderAccounts(status.accounts); state.accountFingerprint = fingerprint;
+          }
         }
         errorAt('statusError');
         $('statusTime').textContent = '状态更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -930,6 +1029,7 @@
       const saved = new Set(state.rows.map((row) => String(row.id)));
       const rows = requests.filter((request) => !saved.has(String(request.id)));
       const empty = rows.length === 0;
+      if (empty && !$('progressPanel').hidden && liveProgress.online) state.balanceChanged?.();
       $('progressPanel').hidden = empty;
       $('progressEmpty').hidden = !empty;
       const label = !liveProgress.online ? '正在获取生成状态…' : '目前没有正在生成';
@@ -976,6 +1076,7 @@
           if (controller.signal.aborted || document.hidden) return;
           if (typeof reply?.cursor !== 'string' || !Array.isArray(reply.requests)) throw new Error('进度数据不完整。');
           liveProgress.online = true; $('activeCount').textContent = count(reply.active);
+          if (reply.replay) renderReplayStatus(reply.replay);
           await refreshRecordsForVersion(reply.recordsVersion);
           if (controller.signal.aborted || document.hidden) return;
           if (reply.cursor !== cursor) renderProgress(reply.requests);
@@ -1004,28 +1105,14 @@
     }
     function updateReplayButton() {
       const button = $('replayDetail');
+      const transfer = rowReplay(String(state.selectedId));
       if (button) {
-        const waiting = state.selectedId != null && state.selectedId === state.waitingReplayId;
-        button.textContent = waiting ? '等待回放' : '回放选中';
-        button.dataset.phase = waiting ? 'waiting' : '';
-        button.disabled = waiting || state.replayBusy || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
+        const custom = transfer && Array.isArray(transfer.kinds);
+        button.textContent = custom ? replayLabels[transfer.phase] : '回放选中';
+        button.dataset.phase = custom ? transfer.phase : '';
+        button.disabled = state.replayBusy || !!transfer || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
       }
       $('archiveReplay').disabled = state.replayBusy;
-    }
-    function paintReplayButtons() {
-      for (const row of state.rows.slice(0, 10)) {
-        const id = String(row.id);
-        const button = $('record-replay-' + id);
-        if (!button) continue;
-        const waiting = state.waitingReplayId === id;
-        const canReplay = row.complete && row.replayable;
-        button.textContent = waiting ? '等待回放' : '回放';
-        button.dataset.phase = waiting ? 'waiting' : '';
-        button.disabled = waiting || !canReplay || state.replayBusy;
-        button.title = waiting ? '等待同模型请求，可在顶部取消' : canReplay ? '回放整条记录' : '记录不完整或不可回放';
-        button.setAttribute('aria-label', (waiting ? '等待回放 ' : '完整回放 ') + displayModel(row.model, '此记录'));
-      }
-      updateReplayButton();
     }
     function recordReader(recordId) {
       const body = node('div', 'record-body');
@@ -1312,6 +1399,7 @@
         }
         $('resultsEmpty').hidden = result.records.length !== 0;
         if (!changed) paintPageSummary();
+        if (state.recordsVersion != null && result.version !== state.recordsVersion) state.balanceChanged?.();
         state.recordsVersion = typeof result.version === 'string' ? result.version : null;
         $('resultsSummary').textContent = result.total + ' 条记录 · ' + (Math.max(0, Number(result.storageBytes) || 0) / 1_000_000).toFixed(1) + ' / 50 MB' + (result.cleared ? ' · ' + result.cleared + ' 条等待删除' : '');
         errorAt('resultsError');
@@ -1342,34 +1430,133 @@
       finally { state.clearBusy = false; recordControls(); updateDiagnosticsControls(); }
       await refreshResults(1);
     }
-    function renderReplayStatus(replay) {
+    const replayUI = { snapshot: null, deferred: null, retired: new Set(), active: new Map(), finals: new Map() };
+    const replayLabels = { waiting: '等待回放', playing: '回放中', completed: '回放完成', failed: '回放失败', cancelled: '回放中断' };
+    function rowReplay(id) {
+      for (const item of replayUI.active.values()) if (String(item.resultId) === id) return item;
+      return replayUI.finals.get(id);
+    }
+    function paintReplayButtons() {
+      for (const row of state.rows.slice(0, 10)) {
+        const id = String(row.id);
+        const button = $('record-replay-' + id);
+        if (!button) continue;
+        const transfer = rowReplay(id);
+        const phase = transfer?.phase || '';
+        const label = replayLabels[phase] || '回放';
+        button.textContent = label; button.dataset.phase = phase;
+        button.disabled = state.replayBusy || !row.complete || !row.replayable || Boolean(phase);
+        button.title = phase ? (phase === 'completed' ? '本机网关已发送回放响应' : label) : button.disabled ? '记录不完整或不可回放' : '回放整条记录';
+        button.setAttribute('aria-label', (phase ? label : '完整回放') + ' ' + displayModel(row.model, '此记录'));
+      }
+    }
+    function paintReplay() {
+      const replay = replayUI.snapshot;
       const waiting = replay?.state === 'armed' && typeof replay.model === 'string';
       $('armedReplay').hidden = !waiting;
       const kinds = Array.isArray(replay?.kinds) ? replay.kinds.map((kind) => viewNames[kind]).filter(Boolean).join('、') : '';
       $('armedReplayModel').textContent = waiting ? '等待 ' + displayModel(replay.model) + ' 的下一次请求 · ' + (kinds || '完整回放') : '';
       $('armedModel').textContent = waiting ? displayModel(replay.model) : '';
+      $('armedModel').title = $('armedReplayModel').textContent;
       $('armedSelection').textContent = waiting ? kinds || '完整回放' : '';
-      // The public protocol only confirms a pending replay; idle is not proof of delivery.
-      const id = waiting && replay.resultId != null ? String(replay.resultId) : null;
-      if (waiting && state.waitingReplayId !== id) $('liveBody').scrollTop = 0;
-      state.waitingReplayId = id;
+      if (waiting && $('liveBody').dataset.ticket !== replay.deliveryId) $('liveBody').scrollTop = 0;
+      $('liveBody').dataset.ticket = waiting ? replay.deliveryId || '' : '';
+      const entries = [...replayUI.active.values(), ...replayUI.finals.values()].filter((item) => item.phase !== 'waiting');
+      const panel = $('replayActivity');
+      panel.hidden = entries.length === 0;
+      panel.replaceChildren(...entries.map((item) => {
+        const row = node('div', 'replay-row'); row.dataset.phase = item.phase;
+        row.append(node('span', 'record-model', displayModel(item.model)), node('span', 'progress-phase', replayLabels[item.phase]));
+        return row;
+      }));
       paintReplayButtons();
+      updateReplayButton();
+    }
+    function clearReplayNotice(id) {
+      const notice = replayUI.finals.get(id);
+      if (notice) { clearTimeout(notice.timer); replayUI.finals.delete(id); }
+    }
+    function finishReplay(item, outcome) {
+      const id = String(item.resultId);
+      clearReplayNotice(id);
+      const notice = { ...item, phase: outcome === 'completed' ? 'playing' : outcome };
+      replayUI.finals.set(id, notice);
+      const reveal = () => {
+        if (replayUI.finals.get(id) !== notice) return;
+        notice.phase = outcome;
+        if (!document.hidden) showMessage(replayLabels[outcome], outcome === 'completed' ? 'success' : outcome === 'failed' ? 'error' : 'warning', 3200);
+        notice.timer = setTimeout(() => { clearReplayNotice(id); paintReplay(); }, 3200);
+        paintReplay();
+      };
+      // A complete local write proves this slot was claimed, even if both events
+      // arrived in one poll. Let the two confirmed stages be visually distinct.
+      const remaining = Math.max(0, 360 - (Date.now() - (item.playingAt ?? Date.now())));
+      if (outcome === 'completed' && remaining > 0) notice.timer = setTimeout(reveal, remaining);
+      else reveal();
+    }
+    function renderReplayStatus(replay, mutation = false) {
+      if (!replay || !['idle', 'armed'].includes(replay.state)) return;
+      if (state.replayBusy && !mutation) {
+        const queued = replayUI.deferred;
+        if (!queued || queued.session !== replay.session || queued.revision < replay.revision) replayUI.deferred = replay;
+        return;
+      }
+      const previous = replayUI.snapshot;
+      // The ordinary status endpoint has no delivery IDs. Once the management
+      // stream is established, that legacy snapshot cannot supersede it.
+      if (previous?.session && !replay.session) return;
+      if (replay.session && replayUI.retired.has(replay.session)) return;
+      if (previous?.session && previous.session === replay.session && replay.revision <= previous.revision) return;
+      if (previous?.session && previous.session !== replay.session) {
+        replayUI.retired.add(previous.session);
+        replayUI.active.clear();
+        for (const id of replayUI.finals.keys()) clearReplayNotice(id);
+      }
+      const active = new Map();
+      function track(item, phase) {
+        if (!item?.deliveryId || !item.resultId || !item.model) return;
+        const playingAt = phase === 'playing' ? replayUI.active.get(item.deliveryId)?.playingAt ?? Date.now() : null;
+        active.set(item.deliveryId, { ...item, phase, playingAt });
+        clearReplayNotice(String(item.resultId));
+      }
+      if (replay.state === 'armed') track(replay, 'waiting');
+      if (Array.isArray(replay.sending)) for (const item of replay.sending) track(item, 'playing');
+      const before = replayUI.active;
+      replayUI.snapshot = replay; replayUI.active = active;
+      for (const [ticket, item] of before) {
+        if (active.has(ticket) || rowReplay(String(item.resultId))) continue;
+        const outcome = replay.receipts?.[ticket];
+        if (['completed', 'failed', 'cancelled'].includes(outcome)) finishReplay(item, outcome);
+      }
+      paintReplay();
+    }
+    function endReplayMutation() {
+      state.replayBusy = false;
+      const deferred = replayUI.deferred; replayUI.deferred = null;
+      if (deferred) renderReplayStatus(deferred);
+      updateReplayButton(); paintReplayButtons();
     }
     async function cancelReplay() {
       if (state.replayBusy) return;
       const button = $('cancelReplay');
+      const ticket = replayUI.snapshot?.deliveryId;
       state.replayBusy = true; state.replayRevision++; button.disabled = true;
-      try { renderReplayStatus(await api('/__ggw/replay/cancel', { method: 'POST', body: {} })); showMessage('已取消待回放。'); }
-      catch (error) { showMessage(error.message, 'error'); }
-      finally { state.replayBusy = false; button.disabled = false; paintReplayButtons(); }
+      try {
+        const reply = await api('/__ggw/replay/cancel', { method: 'POST', body: {} });
+        renderReplayStatus(reply, true);
+        if (!ticket || (!reply.receipts?.[ticket] && !replayUI.active.has(ticket))) showMessage('已取消待回放。', 'info');
+      } catch (error) { showMessage(error.message, 'error'); }
+      finally { button.disabled = false; endReplayMutation(); }
     }
     async function armReplay(id, model, button, kinds) {
       if (state.replayBusy) return; state.replayBusy = true; state.replayRevision++; button.disabled = true;
-      paintReplayButtons();
+      paintReplayButtons(); updateReplayButton();
       const body = kinds ? { resultId: id, kinds } : { resultId: id };
-      try { renderReplayStatus(await api('/__ggw/replay/arm', { method: 'POST', body })); showMessage('下一次 ' + displayModel(model, '相同模型') + ' 请求将领取本次回放。'); }
-      catch (error) { showMessage(error.message, 'error'); }
-      finally { state.replayBusy = false; if (button.isConnected) button.disabled = false; paintReplayButtons(); }
+      try {
+        const reply = await api('/__ggw/replay/arm', { method: 'POST', body });
+        renderReplayStatus(reply, true);
+      } catch (error) { showMessage(error.message, 'error'); }
+      finally { if (button.isConnected) button.disabled = false; endReplayMutation(); }
     }
     async function loadDetail(id) {
       const sequence = ++state.detailSequence;
@@ -1766,7 +1953,136 @@
       }
     }
     rememberPanels(document.querySelectorAll('.sidebar details[id]'));
-    resumePageRefresh(); refreshResults(1);
+    // Both pages share one local aggregate. Coalesce membership and archive changes.
+    const balanceUi = { request: null, timer: null, changed: null, pending: false, motion: null, returnTo: 0 };
+    function stopBalance() {
+      clearTimeout(balanceUi.timer); balanceUi.timer = null;
+      clearTimeout(balanceUi.changed); balanceUi.changed = null; balanceUi.pending = false;
+      balanceUi.request?.abort(); balanceUi.request = null;
+      $('balanceRefresh').disabled = false;
+    }
+    state.balanceChanged = () => {
+      if (document.hidden || balanceUi.changed !== null) return;
+      if (balanceUi.request) { balanceUi.pending = true; return; }
+      balanceUi.changed = setTimeout(() => {
+        balanceUi.changed = null; void refreshBalance();
+      }, 400);
+    };
+    function previewBalance(data) {
+      // Do not add independent model pools. Show the smallest relative headroom first.
+      const preview = $('previewRows');
+      const known = data.models.filter(m => m.included > 0 &&
+        [[m.remainingRequests, m.maxRequests], [m.remainingTokens, m.maxTokens]].every(([left, limit]) =>
+          Number.isSafeInteger(left) && Number.isSafeInteger(limit) && limit > 0 && left >= 0 && left <= limit));
+      const headroom = m => Math.min(m.remainingRequests / m.maxRequests, m.remainingTokens / m.maxTokens);
+      known.sort((a, b) => headroom(a) - headroom(b));
+      $('previewOrder').hidden = !data.accounts || known.length < 3;
+      const partial = data.unknownTiers || !data.retained || data.models.some(m => m.missing > 0);
+      $('previewNote').textContent = partial ? '部分数据' : data.active ? '有请求未结算' : '';
+      if (!data.accounts || !known.length) {
+        preview.textContent = data.accounts ? '暂无可估算的余额' : '尚无本机账号';
+        return;
+      }
+      preview.replaceChildren(...known.slice(0, 5).map(m => {
+        const line = node('span', 'preview-line');
+        const tokens = m.remainingTokens.toLocaleString('zh-CN', { notation: 'compact', maximumFractionDigits: 1 });
+        line.append(node('strong', '', displayModel(m.model)), node('span', 'preview-amount' + (headroom(m) < .15 ? ' low' : ''),
+          count(m.remainingRequests) + ' 次 · ' + tokens + ' Token'));
+        return line;
+      }));
+    }
+    function balanceValue(label, left, limit) {
+      const value = node('div', 'balance-value');
+      value.append(node('span', 'subtle', label));
+      if (!Number.isSafeInteger(left) || !Number.isSafeInteger(limit) || limit <= 0 || left < 0 || left > limit) {
+        value.append(node('b', '', '—')); return value;
+      }
+      const pct = left / limit;
+      const style = pct < 0.15 ? 'limited' : '';
+      value.append(node('b', style, count(left)), ' / ' + count(limit));
+      const rule = node('span', 'balance-rule'); const line = node('i', style);
+      line.style.width = (100 * pct).toFixed(2) + '%';
+      rule.setAttribute('aria-hidden', 'true'); rule.append(line); value.append(rule);
+      value.setAttribute('aria-label', label + '：' + count(left) + ' / ' + count(limit));
+      return value;
+    }
+    function renderBalance(data) {
+      if (!Array.isArray(data.models) || !Number.isSafeInteger(data.accounts) || !Number.isSafeInteger(data.asOf) ||
+          !Number.isSafeInteger(data.resetAt) || data.resetAt <= data.asOf) throw new Error('本机统计数据不完整。');
+      const warnings = [];
+      if (data.unknownTiers) warnings.push(count(data.unknownTiers) + ' 个账号的套餐未知，未计入。');
+      if (data.models.some((row) => row.missing > 0)) warnings.push('部分用量缺失，余额仅计入数据完整的账号。');
+      if (!data.retained) warnings.push('未启用调用记录留存，重启前的用量可能缺失。');
+      if (data.active) warnings.push(count(data.active) + ' 个进行中的请求尚未结算。');
+      $('balanceWarning').textContent = warnings.join(' '); $('balanceWarning').hidden = warnings.length === 0;
+      $('balanceCount').textContent = '· ' + count(data.accounts) + ' 个本机账号';
+      const rows = data.models.map((model) => {
+        const row = node('article', 'balance-grid'); const id = node('div', 'balance-id');
+        const coverage = model.included ? count(model.included) + ' 个账号' : model.missing ? '用量未知' :
+          data.unknownTiers ? '未确认可用账号' : '当前套餐不适用';
+        const missing = model.missing && model.included ? ' · 另有 ' + count(model.missing) + ' 个用量未知' : '';
+        id.append(node('h3', '', model.model), node('span', 'subtle' + (model.missing ? ' balance-unknown' : ''), coverage + missing));
+        row.append(id, balanceValue('剩余次数 / 日上限', model.remainingRequests, model.included ? model.maxRequests : null),
+          balanceValue('剩余 Token / 日上限', model.remainingTokens, model.included ? model.maxTokens : null));
+        return row;
+      });
+      if (data.accounts === 0) $('balanceRows').replaceChildren(node('p', 'empty', '尚无本机账号。'));
+      else $('balanceRows').replaceChildren(...rows);
+      const time = new Date(data.asOf).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+      previewBalance(data);
+      $('balanceTime').textContent = '北京时间 ' + time + ' 更新';
+      balanceUi.timer = setTimeout(refreshBalance, data.resetAt - data.asOf + 100);
+    }
+    async function refreshBalance() {
+      if (document.hidden || balanceUi.request) return;
+      stopBalance();
+      const task = new AbortController(); balanceUi.request = task;
+      const timeout = setTimeout(() => task.abort(), 10000);
+      $('balanceRefresh').disabled = true;
+      $('balanceTime').textContent = '正在读取本机统计…'; errorAt('balanceError');
+      try {
+        const data = await api('/__ggw/balance', { signal: task.signal });
+        if (balanceUi.request === task && !task.signal.aborted) renderBalance(data);
+      } catch (error) {
+        if (balanceUi.request !== task) return;
+        $('balanceCount').textContent = ''; $('balanceTime').textContent = '未更新';
+        $('balanceWarning').hidden = true; $('balanceRows').replaceChildren();
+        $('previewRows').textContent = '余额未更新，点击重试'; $('previewNote').textContent = '';
+        balanceUi.timer = setTimeout(refreshBalance, 60000);
+        errorAt('balanceError', task.signal.aborted ? '本机统计读取超时，请刷新余额。' : error.message);
+      } finally {
+        clearTimeout(timeout);
+        if (balanceUi.request === task) {
+          balanceUi.request = null; $('balanceRefresh').disabled = false;
+          if (balanceUi.pending) { balanceUi.pending = false; state.balanceChanged(); }
+        }
+      }
+    }
+    function toggleBalance() {
+      const open = $('balancePage').hidden;
+      if (open) balanceUi.returnTo = window.scrollY;
+      $('balancePage').hidden = !open; $('recordsPage').hidden = open; $('overviewPanel').hidden = open;
+      $('resultsTitle').textContent = open ? '模型余额' : '生成记录';
+      $('showBalance').setAttribute('aria-expanded', String(open));
+      $('resultsButton').hidden = open;
+      $('balanceBack').hidden = $('balanceRefresh').hidden = !open;
+      window.scrollTo(0, open ? 0 : balanceUi.returnTo);
+      $(open ? 'balanceBack' : 'showBalance').focus({ preventScroll: true });
+      const page = $(open ? 'balancePage' : 'recordsPage');
+      if (page.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        balanceUi.motion?.cancel();
+        balanceUi.motion = page.animate([{ opacity: .25, transform: 'translateX(' + (open ? '15' : '-15') + 'px)' },
+          { opacity: 1, transform: 'translateX(0)' }], { duration: 275, easing: 'cubic-bezier(.2,.75,.3,1)' });
+      }
+      if (open) void refreshBalance();
+    }
+    $('showBalance').addEventListener('click', toggleBalance);
+    $('balanceBack').addEventListener('click', toggleBalance);
+    $('balanceRefresh').addEventListener('click', refreshBalance);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopBalance(); else void refreshBalance(); });
+    window.addEventListener('pagehide', stopBalance);
+    window.addEventListener('pageshow', (event) => { if (event.persisted) void refreshBalance(); });
+    resumePageRefresh(); refreshResults(1); void refreshBalance();
   </script>
 </body>
 </html>

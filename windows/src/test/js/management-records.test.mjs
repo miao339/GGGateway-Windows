@@ -521,7 +521,7 @@ test('pending replay is tied to the exact result and idle does not announce a de
   const notices = [];
   f.context.showMessage = (message) => notices.push(message);
   f.state.rows = [row('a'), row('b')]; f.context.renderRows();
-  f.reply(() => ({ state: 'armed', model: row('a').model, resultId: 'a', kinds: ['text'] }));
+  f.reply(() => ({ state: 'armed', model: row('a').model, resultId: 'a', kinds: ['text'], deliveryId: 'one', session: 'test', revision: 1 }));
   await f.$('record-replay-a').handlers.click();
   assert.equal(f.$('armedReplay').hidden, false);
   assert.equal(f.$('armedSelection').textContent, '正文');
@@ -529,10 +529,124 @@ test('pending replay is tied to the exact result and idle does not announce a de
   assert.equal(f.$('record-replay-a').disabled, true);
   assert.equal(f.$('record-replay-b').disabled, false);
   f.context.renderRows(); assert.equal(f.$('record-replay-a').dataset.phase, 'waiting');
-  f.context.renderReplayStatus({ state: 'idle' });
+  f.context.renderReplayStatus({ state: 'idle', session: 'test', revision: 2 });
   assert.equal(f.$('armedReplay').hidden, true);
   assert.equal(f.$('record-replay-a').textContent, '回放');
   assert.equal(f.$('record-replay-a').disabled, false);
   assert.doesNotMatch(notices.join(' '), /回放完成|回放成功/);
   assert.equal(f.calls.length, 1);
+});
+
+test('replay follows the exact delivery ID through redraw and receiving, shows success once, then restores the button', async () => {
+  const f = fixture(), saved = row(1), messages = [];
+  f.context.showMessage = (...args) => messages.push(args);
+  f.state.rows = [saved]; f.context.renderRows();
+  const base = { session: 'mock-session', state: 'idle', sending: [], receipts: {} };
+  const data = { resultId: saved.id, model: saved.model, deliveryId: 'item-A' };
+  const waiting = { ...base, revision: 1, state: 'armed', ...data };
+  f.reply(() => waiting);
+  const button = () => f.$('record-replay-1');
+  await button().handlers.click();
+  assert.equal(button().textContent, '等待回放');
+  assert.equal(button().disabled, true);
+  assert.equal(f.$('armedModel').textContent, 'synthetic-model');
+  f.context.renderRows();
+  assert.equal(button().textContent, '等待回放');
+  f.context.renderReplayStatus({ ...base, revision: 2, sending: [data] });
+  assert.equal(button().textContent, '回放中');
+  assert.match(text(f.$('replayActivity')), /synthetic-model 回放中/);
+  f.context.renderReplayStatus(waiting);
+  f.context.renderReplayStatus({ state: 'idle', oneShot: true });
+  assert.equal(button().textContent, '回放中');
+  f.advance(600);
+  const done = { ...base, revision: 3, receipts: { 'item-A': 'completed' } };
+  f.context.renderReplayStatus(done);
+  f.context.renderReplayStatus(done);
+  assert.equal(button().textContent, '回放完成');
+  assert.equal(button().dataset.phase, 'completed');
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].slice(0, 2), ['回放完成', 'success']);
+  [...f.timers.values()].find((t) => t.delay === 3200).callback();
+  assert.equal(button().textContent, '回放');
+  assert.equal(button().disabled, false);
+  assert.equal(f.$('replayActivity').hidden, true);
+  f.context.renderReplayStatus({ ...done, revision: 4 });
+  assert.equal(messages.length, 1);
+  assert.equal(f.calls.length, 1);
+});
+test('rapid delivery can finish before arm returns; only the matching confirmed receipt celebrates', async () => {
+  const f = fixture(), saved = row(1), messages = [];
+  f.context.showMessage = (...args) => messages.push(args);
+  f.state.rows = [saved]; f.context.renderRows();
+  const base = { session: 'one', state: 'idle', sending: [], receipts: {} };
+  const waiting = { ...base, state: 'armed', deliveryId: 'quick', resultId: saved.id, model: saved.model, revision: 2 };
+  const done = { ...base, revision: 4, receipts: { quick: 'completed' } };
+  let release;
+  f.reply(() => new Promise(resolve => { release = resolve; }));
+  const button = f.$('record-replay-1');
+  const pending = button.handlers.click();
+  f.context.renderReplayStatus(done);
+  release(waiting); await pending;
+  assert.equal(button.textContent, '回放中');
+  const short = [...f.timers.values()].find((t) => t.delay === 360);
+  assert.ok(short); short.callback();
+  assert.equal(button.textContent, '回放完成');
+  assert.equal(messages[0][0], '回放完成');
+  f.context.renderReplayStatus({ ...waiting, revision: 5, deliveryId: 'another' });
+  assert.equal(button.textContent, '等待回放');
+  assert.equal([...f.timers.values()].filter(t => t.delay === 3200).length, 0);
+  f.context.renderReplayStatus({ ...done, revision: 6 });
+  assert.equal(button.textContent, '回放');
+  assert.equal(messages.length, 1);
+});
+test('idle alone, replacement, cancellation, a stale session and failed sends never report a completed replay', () => {
+  for (const outcome of [undefined, 'failed', 'cancelled']) {
+    const f = fixture(), saved = row(1), messages = [];
+    f.context.showMessage = (...args) => messages.push(args);
+    f.state.rows = [saved]; f.context.renderRows();
+    const wait = { session: 'test', revision: 1, state: 'armed', deliveryId: 'one', resultId: saved.id, model: saved.model };
+    const finish = { session: 'test', revision: 2, state: 'idle', receipts: { old: 'completed', one: outcome } };
+    f.context.renderReplayStatus({ ...finish, revision: 0 });
+    f.context.renderReplayStatus(wait);
+    f.context.renderReplayStatus(finish);
+    const phase = f.$('record-replay-1').dataset.phase;
+    assert.equal(phase, outcome || '');
+    f.context.renderReplayStatus({ session: 'new', revision: 0, state: 'idle' });
+    f.context.renderReplayStatus({ ...wait, revision: 3 });
+    assert.equal(f.$('record-replay-1').textContent, '回放');
+    assert.equal(messages.some(([text]) => text === '回放完成'), false);
+  }
+});
+
+test('balance preview uses only the local snapshot and never adds unrelated models', () => {
+  const f = fixture();
+  const a = script.indexOf('    function previewBalance(');
+  const b = script.indexOf('    async function refreshBalance()', a);
+  assert.ok(a > 0 && b > a);
+  Object.assign(f.context, { Date, balanceUi: {}, refreshBalance() {} });
+  const make = f.context.node;
+  f.context.node = (...args) => {
+    const item = Object.assign(make(...args), { style: {} });
+    const append = item.append.bind(item);
+    item.append = (...children) => append(...children.map(child => typeof child === 'string' ? make('text', '', child) : child));
+    return item;
+  };
+  vm.runInContext(script.slice(a, b), f.context);
+  const values = { asOf: Date.parse('2026-07-17T07:59:59Z'), resetAt: Date.parse('2026-07-17T08:00:00Z'),
+    accounts: 2, unknownTiers: 1, active: 0, retained: true,
+    models: [
+      { model: 'a', included: 1, missing: 0, remainingRequests: 10, maxRequests: 10, remainingTokens: 200, maxTokens: 200 },
+      { model: 'b', included: 1, missing: 0, remainingRequests: 1, maxRequests: 5, remainingTokens: 75, maxTokens: 500 },
+      { model: 'c', included: 0, missing: 1 },
+    ] };
+  f.context.renderBalance(values);
+  assert.equal(f.calls.length, 0);
+  assert.match(f.$('balanceTime').textContent, /15:59:59/);
+  assert.equal([...f.timers.values()][0].delay, 1100);
+  assert.equal(f.$('previewNote').textContent, '部分数据');
+  assert.equal(f.$('previewRows').children.length, 2);
+  assert.equal(f.$('previewRows').children[0].children[0].textContent, 'b');
+  assert.equal(f.$('balanceRows').children.length, 3);
+  assert.equal(f.$('balanceRows').children[2].children[1].children[1].textContent, '—');
+  assert.throws(() => f.context.renderBalance({ ...values, resetAt: values.asOf }), /统计数据不完整/);
 });
