@@ -50,7 +50,7 @@ function fixture() {
     node(tag, className, text) { const item = element(tag); item.className = className; item.textContent = text; return item; },
     viewNames: { text: '正文', thought: '原生思考', tools: '工具原生 JSON', native: '原始响应', export: '完整 JSON' },
     document, window: { confirm: () => true },
-    count: (n) => String(n), dateLabel: (value) => value, statusLabel: (row) => row.complete ? '完整' : '失败',
+    count: (n) => String(n), dateLabel: (value) => value, statusLabel: (row) => row.complete ? '完成' : '失败',
     showMessage: () => {}, errorAt: () => {}, copyText: (value) => copied.push(value), saveText: (...args) => saved.push(args),
     api: async (path, options) => { calls.push({ path, options }); return reply(path, options); },
   });
@@ -86,21 +86,29 @@ test('observed, average and unknown rates remain distinguishable without inventi
     assert.doesNotMatch(unknown.children[0].className, /measured/);
   }
 });
-test('saved rows show measured duration beside completion and separate hidden thoughts from visible text', () => {
+test('collapsed row contains only model, rate, state and one full replay; other metrics move inside', async () => {
   const f = fixture();
-  f.state.rows = [{ ...row(1), durationMs: 12_340, tokensPerSecond: 42.56, rateKind: 'observed', thoughtTokens: 77 }];
-  f.context.renderRows();
-  const button = f.$('recordList').children[0].children[0].children[0];
-  assert.equal(button.children[1].children[0].textContent, '42.6 Token/s');
-  const final = button.children[2].children[0];
-  assert.deepEqual(final.children.map((child) => child.textContent), ['12.3 秒', '完整']);
-  assert.match(text(button), /思考 77 Token（未收到文本）/);
+  const saved = { ...row(1), createdAt: '12/12 09:00', durationMs: 12_340, tokensPerSecond: 42.56, rateKind: 'observed', thoughtTokens: 77, totalTokens: 520 };
+  f.state.rows = [saved]; f.context.renderRows();
+  const line = f.$('recordList').children[0].children[0];
+  assert.equal(text(line), 'synthetic-model 42.6 Token/s 完成 回放');
+  assert.equal(line.children[1].attributes['aria-label'], '完整回放 synthetic-model');
+  f.reply((path) => path.endsWith('/arm') ? { state: 'armed', model: saved.model } :
+    { ...saved, native: {}, views: { text: 'synthetic response', thought: 'synthetic fixture' } });
+  await line.children[0].handlers.click();
+  assert.match(text(f.$('readerDetail')), /12\/12 09:00 耗时 12.3 秒 总 Token 520 正文 3 字 原生思考 77 Token（未收到文本）/);
+  f.$('replay-text').checked = false;
+  await f.$('record-replay-1').handlers.click();
+  assert.deepEqual({ ...f.calls.at(-1).options.body }, { resultId: '1' });
+  await f.$('replayDetail').handlers.click();
+  assert.equal(JSON.stringify(f.calls.at(-1).options.body), '{"resultId":"1","kinds":["thought"]}');
   assert.equal(f.context.thinkingLabel({ thoughtChars: 4, thoughtTokens: 7 }, true), '原生思考 4 字 / 7 Token');
   assert.equal(f.context.thinkingLabel({ thoughtChars: 0 }, true), '');
-  f.state.rows = [row(2)]; f.context.renderRows();
-  const old = text(f.$('recordList'));
-  assert.match(old, /— Token\/s/);
-  assert.doesNotMatch(old, /0\.0 秒|思考 0/);
+  f.state.rows = [{ ...row(2), complete: false, replayable: false }]; f.context.renderRows();
+  assert.equal(text(f.$('recordList')), 'synthetic-model — Token/s 失败 回放');
+  assert.equal(f.$('record-replay-2').disabled, true);
+  await f.$('record-replay-2').handlers.click();
+  assert.equal(f.calls.length, 3);
 });
 test('live rows show first-output progress and elapsed time while excluding already saved records', () => {
   const f = fixture(); f.state.rows = [row(1)];
@@ -197,7 +205,26 @@ test('details expand directly below their own row and clicking again collapses t
   assert.equal(f.$('readerDetail').hidden, false); assert.equal(f.$('resultContent').textContent, 'synthetic response');
   await f.context.loadDetail('1'); assert.equal(f.state.selectedId, null); assert.equal(f.calls.length, 1);
 });
-test('Google original error appears in red above the local yellow supplement', async () => {
+test('upstream rounds are toned independently without recoloring real warnings', async () => {
+  const f = fixture(); f.state.rows = [row(1), row(2)];
+  const success = { round: 2, httpStatus: 200, localNote: 'delivered' };
+  f.reply(() => ({ ...row(1), native: {}, views: { text: 'hello' }, warning: 'separate warning',
+    upstreamResponses: [
+      { round: 1, httpStatus: 503, localNote: 'unavailable' }, success,
+      { ...success, round: 3, googleError: { status: 'ERROR' } },
+      { round: 4, localNote: 'unknown' }, { round: 5, httpStatus: 200 },
+    ] }));
+  await f.context.loadDetail('1');
+  const notices = f.$('resultAttempts').children;
+  assert.deepEqual(notices.map(n => n.dataset.kind), ['error', 'ok', 'error', 'warning']);
+  assert.match(notices[1].textContent, /HTTP 200：delivered/);
+  assert.equal(f.$('resultWarning').textContent, 'separate warning');
+  f.reply(() => ({ ...row(2), native: {}, views: {}, complete: false, upstreamResponses: [success] }));
+  await f.context.loadDetail('2');
+  assert.equal(f.$('resultAttempts').children[0].dataset.kind, 'warning');
+  assert.equal(f.$('resultWarning').hidden, false);
+});
+test('Google original error and local supplement both indicate the actual error', async () => {
   const f = fixture(); f.state.rows = [row(1)];
   f.reply(() => ({ ...row(1), complete: false, warning: 'synthetic local supplement',
     googleError: { httpStatus: 403, status: 'PERMISSION_DENIED', message: 'synthetic original Google text', source: 'current' },
@@ -206,6 +233,7 @@ test('Google original error appears in red above the local yellow supplement', a
   assert.equal(f.$('resultGoogleError').hidden, false);
   assert.match(f.$('resultGoogleError').textContent, /HTTP 403 · PERMISSION_DENIED/);
   assert.match(f.$('resultGoogleError').textContent, /synthetic original Google text/);
+  assert.equal(f.$('resultWarning').dataset.kind, 'error');
   assert.equal(f.$('resultWarning').textContent, '这是未完成记录，可能只包含残片，不能完整取回。\nsynthetic local supplement');
 });
 test('the reader sends only checked content from its current record regardless of the view', async () => {
@@ -295,9 +323,9 @@ test('the reader cannot arm replay for a detail that is loading or ineligible', 
   assert.deepEqual(f.calls.map((call) => call.path), ['/__ggw/results/1', '/__ggw/results/2']);
 });
 test('pagination requests only the selected page and applies server metadata', async () => {
-  const f = fixture(); f.reply(() => ({ records: [row(12)], page: 2, totalPages: 3, total: 21, storageBytes: 40_000_000, maxStorageBytes: 50_000_000, cleared: 2 }));
+  const f = fixture(); f.reply(() => ({ records: [row(12)], page: 2, totalPages: 3, total: 21, storageBytes: 40_000_000, cleared: 2 }));
   await f.context.refreshResults(2); assert.equal(f.calls[0].path, '/__ggw/results?page=2');
-  assert.equal(f.state.page, 2); assert.equal(f.state.rows.length, 1); assert.match(f.$('resultsSummary').textContent, /40.0 \/ 50 MB/);
+  assert.equal(f.state.page, 2); assert.equal(f.state.rows.length, 1); assert.match(f.$('resultsSummary').textContent, /40.0 \/ 100 MB/);
   assert.equal(f.$('previousResults').disabled, false); assert.equal(f.$('nextResults').disabled, false);
 });
 test('new archive versions refresh the visible page without replacing an open reader', async () => {
@@ -358,6 +386,99 @@ test('a successful clear removes open content even when the list refresh fails',
   assert.equal(f.$('recordList').children.length, 0);
   assert.equal(f.$('recordList').hidden, true);
 });
+test('uppercase archived statuses separate real disconnects and truncation from service errors without inferring elapsed time', async () => {
+  const f = fixture();
+  const cases = [
+    ['ERROR', 503, 'error'], ['ARCHIVE_FAILED', 200, 'error'], ['ARCHIVE_INVALID', null, 'error'],
+    ['SUCCESS', 200, 'error'], ['CANCELLED', 499, 'warning'], ['truncated', 200, 'warning'],
+    ['INTERRUPTED', 499, 'warning'], ['failed', 429, 'error'],
+  ];
+  for (const [status, httpStatus, tone] of cases) {
+    const record = { ...row(1), complete: false, status, httpStatus, durationMs: 200, replayable: false };
+    assert.equal(f.context.recordTone(record), tone);
+  }
+  assert.equal(f.context.recordTone({ ...row(1), durationMs: 8000, status: 'SUCCESS', httpStatus: 200 }), 'ok');
+});
+test('replay follows the exact delivery ID through redraw and receiving, shows success once, then restores the button', async () => {
+  const f = fixture(), saved = row(1), messages = [];
+  f.context.showMessage = (...args) => messages.push(args);
+  f.state.rows = [saved]; f.context.renderRows();
+  const base = { session: 'mock-session', state: 'idle', sending: [], receipts: {} };
+  const data = { resultId: saved.id, model: saved.model, deliveryId: 'item-A' };
+  const waiting = { ...base, revision: 1, state: 'armed', ...data };
+  f.reply(() => waiting);
+  const button = () => f.$('record-replay-1');
+  await button().handlers.click();
+  assert.equal(button().textContent, '等待回放');
+  assert.equal(button().disabled, true);
+  assert.equal(f.$('armedModel').textContent, 'synthetic-model');
+  f.context.renderRows();
+  assert.equal(button().textContent, '等待回放');
+  f.context.renderReplayStatus({ ...base, revision: 2, sending: [data] });
+  assert.equal(button().textContent, '回放中');
+  assert.match(text(f.$('replayActivity')), /synthetic-model 回放中/);
+  f.context.renderReplayStatus(waiting);
+  f.context.renderReplayStatus({ state: 'idle', oneShot: true });
+  assert.equal(button().textContent, '回放中');
+  f.advance(600);
+  const done = { ...base, revision: 3, receipts: { 'item-A': 'completed' } };
+  f.context.renderReplayStatus(done);
+  f.context.renderReplayStatus(done);
+  assert.equal(button().textContent, '回放完成');
+  assert.equal(button().dataset.phase, 'completed');
+  assert.equal(messages.length, 1);
+  assert.deepEqual(messages[0].slice(0, 2), ['回放完成', 'success']);
+  [...f.timers.values()].find((t) => t.delay === 3200).callback();
+  assert.equal(button().textContent, '回放');
+  assert.equal(button().disabled, false);
+  assert.equal(f.$('replayActivity').hidden, true);
+  f.context.renderReplayStatus({ ...done, revision: 4 });
+  assert.equal(messages.length, 1);
+  assert.equal(f.calls.length, 1);
+});
+test('rapid delivery can finish before arm returns; only the matching confirmed receipt celebrates', async () => {
+  const f = fixture(), saved = row(1), messages = [];
+  f.context.showMessage = (...args) => messages.push(args);
+  f.state.rows = [saved]; f.context.renderRows();
+  const base = { session: 'one', state: 'idle', sending: [], receipts: {} };
+  const waiting = { ...base, state: 'armed', deliveryId: 'quick', resultId: saved.id, model: saved.model, revision: 2 };
+  const done = { ...base, revision: 4, receipts: { quick: 'completed' } };
+  let release;
+  f.reply(() => new Promise(resolve => { release = resolve; }));
+  const button = f.$('record-replay-1');
+  const pending = button.handlers.click();
+  f.context.renderReplayStatus(done);
+  release(waiting); await pending;
+  assert.equal(button.textContent, '回放中');
+  const short = [...f.timers.values()].find((t) => t.delay === 360);
+  assert.ok(short); short.callback();
+  assert.equal(button.textContent, '回放完成');
+  assert.equal(messages[0][0], '回放完成');
+  f.context.renderReplayStatus({ ...waiting, revision: 5, deliveryId: 'another' });
+  assert.equal(button.textContent, '等待回放');
+  assert.equal([...f.timers.values()].filter(t => t.delay === 3200).length, 0);
+  f.context.renderReplayStatus({ ...done, revision: 6 });
+  assert.equal(button.textContent, '回放');
+  assert.equal(messages.length, 1);
+});
+test('idle alone, replacement, cancellation, a stale session and failed sends never report a completed replay', () => {
+  for (const outcome of [undefined, 'failed', 'cancelled']) {
+    const f = fixture(), saved = row(1), messages = [];
+    f.context.showMessage = (...args) => messages.push(args);
+    f.state.rows = [saved]; f.context.renderRows();
+    const wait = { session: 'test', revision: 1, state: 'armed', deliveryId: 'one', resultId: saved.id, model: saved.model };
+    const finish = { session: 'test', revision: 2, state: 'idle', receipts: { old: 'completed', one: outcome } };
+    f.context.renderReplayStatus({ ...finish, revision: 0 });
+    f.context.renderReplayStatus(wait);
+    f.context.renderReplayStatus(finish);
+    const phase = f.$('record-replay-1').dataset.phase;
+    assert.equal(phase, outcome || '');
+    f.context.renderReplayStatus({ session: 'new', revision: 0, state: 'idle' });
+    f.context.renderReplayStatus({ ...wait, revision: 3 });
+    assert.equal(f.$('record-replay-1').textContent, '回放');
+    assert.equal(messages.some(([text]) => text === '回放完成'), false);
+  }
+});
 test('a redrawn row remains usable after the pending request and replay can be cancelled locally', async () => {
   const f = fixture(); f.state.rows = [row('synthetic-id')]; f.context.renderRows();
   let completeArm;
@@ -399,4 +520,71 @@ test('sidebar folds restore independently on reload and work without browser sto
   assert.equal(restored.modelsPanel.open, false);
   const blocked = openPage({ get localStorage() { throw new Error('storage unavailable'); } });
   assert.equal(blocked.accountListPanel.open, true); assert.doesNotThrow(() => blocked.accountListPanel.toggle());
+});
+
+test('clear invalidates a late diagnostics list and export even if page-one reload fails', async () => {
+  const f = fixture();
+  f.reply(() => ({ records: [{ id: 'fake', operation: 'ListModels' }], page: 2, totalPages: 3, total: 21, version: 'old' }));
+  await f.context.refreshDiagnostics(2);
+  const save = f.$('diagnosticsList').children[0].children[0].children[1].children[1];
+  let finishList, finishSave;
+  f.reply((path) => {
+    if (path.endsWith('/clear')) return { cleared: 21 };
+    if (path.includes('diagnostics?')) return new Promise((resolve) => { finishList = resolve; });
+    if (path.endsWith('/fake')) return new Promise((resolve) => { finishSave = resolve; });
+    throw new Error('page one not available');
+  });
+  const reading = f.context.refreshDiagnostics(3);
+  const saving = save.handlers.click();
+  await f.context.clearResults();
+  assert.equal(f.calls[1].options.signal.aborted, true);
+  assert.equal(f.calls[2].options.signal.aborted, true);
+  finishList({ records: [{ id: 'obsolete' }], page: 3, totalPages: 3, total: 21, version: 'stale' });
+  finishSave({ rawResponse: 'obsolete' });
+  await Promise.all([reading, saving]);
+  assert.equal(f.saved.length, 0);
+  assert.equal(f.state.diagnosticsPage, 1); assert.equal(f.state.diagnosticsTotalPages, 1);
+  assert.equal(f.state.diagnosticsVersion, null);
+  assert.equal(f.$('diagnosticsSummary').textContent, '· 0 条');
+  assert.equal(f.$('diagnosticsPages').hidden, true);
+  assert.match(text(f.$('diagnosticsList')), /还没有上游诊断/);
+  assert.equal(f.$('diagnosticsRefresh').disabled, false);
+  assert.equal(f.timers.size, 0);
+});
+test('a stalled diagnostic read times out, unlocks controls and accepts a new page', async () => {
+  const f = fixture();
+  let finishOld; const errors = [];
+  f.context.errorAt = (id, message) => { if (message) errors.push([id, message]); };
+  f.reply(() => new Promise((resolve) => { finishOld = resolve; }));
+  const pending = f.context.refreshDiagnostics(1);
+  assert.equal(f.$('diagnosticsRefresh').disabled, true);
+  const timer = [...f.timers.values()].find((item) => item.delay === 10000);
+  assert.ok(timer); timer.callback(); await pending;
+  assert.equal(f.calls[0].options.signal.aborted, true);
+  assert.deepEqual(errors, [['diagnosticsError', '诊断读取超时，请重试。']]);
+  assert.equal(f.$('diagnosticsRefresh').disabled, false);
+  f.reply(() => ({ records: [], page: 1, totalPages: 1, total: 0, version: 'new' }));
+  await f.context.refreshDiagnostics(1);
+  finishOld({ records: [], page: 2, totalPages: 2, total: 20, version: 'stale' });
+  await Promise.resolve();
+  assert.equal(f.state.diagnosticsVersion, 'new'); assert.equal(f.timers.size, 0);
+});
+test('hiding and reopening cannot let an older diagnostic read unlock or replace the new one', async () => {
+  const f = fixture(); f.$('diagnosticsPanel').open = true;
+  const start = script.indexOf('    function pausePageRefresh()');
+  vm.runInContext(script.slice(start, script.indexOf('    function resumePageRefresh()', start)), f.context);
+  const pending = [];
+  f.reply(() => new Promise((resolve) => pending.push(resolve)));
+  const first = f.context.refreshDiagnosticsForVersion('v1');
+  f.document.hidden = true; f.context.pausePageRefresh();
+  assert.equal(f.calls[0].options.signal.aborted, true);
+  await f.context.refreshDiagnostics();
+  assert.equal(f.calls.length, 1);
+  f.document.hidden = false;
+  const next = f.context.refreshDiagnosticsForVersion('v2');
+  pending[0]({ records: [], page: 2, totalPages: 2, version: 'v1' }); await first;
+  assert.equal(f.$('diagnosticsRefresh').disabled, true);
+  pending[1]({ records: [], page: 1, totalPages: 1, version: 'v2' }); await next;
+  assert.equal(f.state.diagnosticsVersion, 'v2');
+  assert.equal(f.$('diagnosticsRefresh').disabled, false); assert.equal(f.timers.size, 0);
 });

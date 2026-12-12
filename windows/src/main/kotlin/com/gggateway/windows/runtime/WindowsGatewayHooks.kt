@@ -140,6 +140,8 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             if (!management && !bearer) throw GatewayFailure(401, "需要本地管理页面或正确的 API Key。")
             when {
                 path == "/__ggw/status" && call.request.httpMethod == HttpMethod.Get -> send(call, status())
+                path == "/__ggw/balance" && call.request.httpMethod == HttpMethod.Get && management ->
+                    send(call, WindowsLocalBalance.snapshot(runtime))
                 path == "/__ggw/region/resume" && call.request.httpMethod == HttpMethod.Post && management -> {
                     if (active.value.isNotEmpty()) throw GatewayFailure(409, "还有生成请求正在运行；结束后再恢复调用。")
                     val resumed = runtime.resumeRegionCalls()
@@ -345,8 +347,8 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
         return WindowsResultStore.withTiming(summary, WindowsResultTiming(duration, trace.ttftMs, trace.tokensPerSecond))
     }
 
-    /** Only numeric measurements and routing status leave this view; prompt and result bodies stay in the archive. */
-    private fun progressSnapshot(ids: Set<String>, traces: Map<String, InvocationRecord>, version: String): JsonObject {
+    /** Only measurements and delivery metadata leave this view; prompt and result bodies stay in the archive. */
+    private fun progressSnapshot(ids: Set<String>, traces: Map<String, InvocationRecord>, version: String, replayState: JsonObject): JsonObject {
         val rows = ids.mapNotNull(traces::get).sortedWith(compareByDescending<InvocationRecord> { it.startedAt }.thenBy { it.id })
             .take(32).map { record -> buildJsonObject {
                 put("id", record.id)
@@ -366,13 +368,14 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             put("recordsVersion", version)
             put("active", ids.size)
             put("requests", JsonArray(rows))
+            put("replay", replayState)
         }
         val hash = MessageDigest.getInstance("SHA-256").digest(payload.toString().toByteArray(Charsets.UTF_8))
         return JsonObject(payload + ("cursor" to JsonPrimitive(HexFormat.of().formatHex(hash))))
     }
 
     private suspend fun progress(after: String?): JsonObject {
-        fun current() = progressSnapshot(active.value.keys, runtime.records.visible.value, store.version)
+        fun current() = progressSnapshot(active.value.keys, runtime.records.visible.value, store.version, armedReplay.progress.value)
         val initial = current()
         if (after == null) return initial
         if (!progressCursor.matches(after)) throw GatewayFailure(400, "无效的进度标记。")
@@ -380,8 +383,8 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
         if (!progressWaiters.tryAcquire()) throw GatewayFailure(429, "打开的进度页面过多，请稍后重试。")
         try {
             return withTimeoutOrNull(15_000) {
-                combine(active, runtime.records.visible, store.versions) { writers, traces, version ->
-                    progressSnapshot(writers.keys, traces, version)
+                combine(active, runtime.records.visible, store.versions, armedReplay.progress) { writers, traces, version, replayState ->
+                    progressSnapshot(writers.keys, traces, version, replayState)
                 }.first { it["cursor"].text != after }
             } ?: current()
         } finally { progressWaiters.release() }

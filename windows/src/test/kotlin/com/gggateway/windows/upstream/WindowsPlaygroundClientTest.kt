@@ -1,6 +1,10 @@
 package com.gggateway.windows.upstream
 
 import com.gggateway.gateway.*
+import com.gggateway.windows.runtime.WindowsArmedReplay
+import com.gggateway.windows.runtime.WindowsGatewayHooks
+import com.gggateway.windows.runtime.WindowsResultRecord
+import com.gggateway.windows.runtime.WindowsResultStore
 import com.gggateway.windows.runtime.WindowsDiagnosticOperation
 import com.gggateway.windows.signing.RequestAwareWindowsSigner
 import com.gggateway.windows.signing.WindowsSessionMaterialStore
@@ -385,6 +389,117 @@ class WindowsPlaygroundClientTest {
         }
     }
 
+    @Test fun localChatWindowUsesFirstTransportLossAndAnInclusiveMonotonicBoundary() {
+        val now = AtomicLong(30_000L)
+        val before = LocalChatPeer(now.get(), now::get)
+        val edge = LocalChatPeer(now.get(), now::get)
+        val after = LocalChatPeer(now.get(), now::get)
+        val preparing = LocalChatPeer(now.get(), now::get)
+        listOf(before, edge, after).forEach { it.beginGeneration() }
+        now.set(34_999L); assertFalse(before.disconnect())
+        now.set(35_000L); assertFalse(edge.disconnect())
+        now.set(35_001L); assertTrue(after.disconnect())
+        assertFalse(before.disconnect()); assertFalse(edge.disconnect())
+        assertFalse(preparing.disconnect())
+        assertFailsWith<kotlinx.coroutines.CancellationException> { preparing.beginGeneration() }
+        assertTrue(after.detached)
+        assertFalse(after.acceptsWriteLoss(IllegalStateException("not a transport error")))
+    }
+
+    private class ArchiveProbe(val store: WindowsResultStore) : WindowsGatewayHooks {
+        private lateinit var writer: WindowsResultStore.Writer
+        val finished = CompletableDeferred<WindowsResultRecord>()
+        override suspend fun route(call: io.ktor.server.application.ApplicationCall) = false
+        override suspend fun begin(id: String, protocol: ApiProtocol, request: JsonObject, spec: ModelSpec): kotlin.coroutines.CoroutineContext {
+            writer = store.begin(id, protocol, request, spec)
+            return WindowsGenerationObservation(writer)
+        }
+        override suspend fun finish(record: InvocationRecord, code: Int, error: String?) {
+            check(finished.complete(writer.finish(record.status, code, error)))
+        }
+    }
+
+    /** A real loopback client closes against CIO while the single synthetic RPC is blocked. */
+    private suspend fun exerciseChatClose(
+        ageMs: Long, stream: Boolean, buffered: Boolean = false, afterFrame: Boolean = false,
+        truncated: Boolean = false, stop: Boolean = false,
+    ) = fixture { service ->
+        val root = Files.createTempDirectory("ggw-peer-archive-")
+        val now = AtomicLong(100_000L)
+        val observed = CountDownLatch(1)
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val clock = { now.get().also { if (it > 100_000L) observed.countDown() } }
+        val probe = ArchiveProbe(WindowsResultStore(root))
+        val model = (if (buffered) "假流式-" else "") + "pg-" + ARGON
+        service.reply = { exchange, _ ->
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { output ->
+                output.write((")]}'\n[[" + frame("synthetic-first", null) + ",").toByteArray())
+                output.flush()
+                arrived.countDown()
+                check(release.await(15, TimeUnit.SECONDS))
+                if (!truncated) {
+                    repeat(45) { output.write((frame("more", null).toString() + ",").toByteArray()) }
+                    output.write((frame("synthetic-tail", 1).toString() + "]]").toByteArray())
+                }
+            }
+        }
+        try {
+            service.withGateway(clock, probe) { port, key ->
+                val body = """{"model":"$model","stream":$stream,"messages":[{"role":"user","content":"synthetic"}]}""".toByteArray()
+                java.net.Socket("127.0.0.1", port).use { socket ->
+                    socket.soTimeout = 6000
+                    val header = "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n" +
+                        "Authorization: Bearer $key\r\nContent-Type: application/json\r\nContent-Length: ${body.size}\r\n\r\n"
+                    socket.getOutputStream().apply { write(header.toByteArray()); write(body); flush() }
+                    assertTrue(arrived.await(6, TimeUnit.SECONDS), "local provider did not receive the request")
+                    if (afterFrame) {
+                        val reader = socket.getInputStream().bufferedReader()
+                        val marker = if (buffered) ": keepalive" else "synthetic-first"
+                        while (true) if (assertNotNull(reader.readLine()).contains(marker)) break
+                    }
+                    now.set(100_000L + ageMs)
+                }
+                assertTrue(observed.await(5, TimeUnit.SECONDS), "peer close was not detected")
+                if (ageMs > 5_000L) {
+                    assertFalse(probe.finished.isCompleted)
+                    if (!stop) release.countDown()
+                }
+                if (!stop) withTimeout(7_000L) { probe.finished.await() }
+            }
+            val record = withTimeout(3_000L) { probe.finished.await() }
+            assertEquals(1, service.received.size)
+            val replay = WindowsArmedReplay(probe.store::read, probe.store::requireReplayable)
+            if (ageMs <= 5_000L || truncated || stop) {
+                assertFalse(record.complete)
+                assertTrue(record.status != InvocationStatus.SUCCESS.name)
+                if (ageMs <= 5_000L) assertEquals(499, record.httpStatus)
+                assertFailsWith<GatewayFailure> { replay.arm(record.id) }
+            } else {
+                assertTrue(record.complete, record.warning ?: record.status)
+                assertEquals(200, record.httpStatus)
+                replay.arm(record.id)
+                val restored = assertNotNull(replay.claim(model)).record
+                assertTrue(restored.native.toString().contains("synthetic-tail"))
+                assertEquals(null, replay.claim(model))
+                assertEquals(1, service.received.size)
+            }
+        } finally {
+            release.countDown()
+            probe.store.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun localChatCloseEarlyCancelsOne(): Unit = runBlocking { exerciseChatClose(4_999, false) }
+    @Test fun localChatCloseAtFiveSecondsCancelsStream(): Unit = runBlocking { exerciseChatClose(5_000, true, afterFrame = true) }
+    @Test fun localChatCloseLatePreservesOne(): Unit = runBlocking { exerciseChatClose(5_001, false) }
+    @Test fun localChatCloseLatePreservesDirectStream(): Unit = runBlocking { exerciseChatClose(5_001, true, afterFrame = true) }
+    @Test fun localChatCloseLatePreservesBufferedStream(): Unit = runBlocking { exerciseChatClose(5_001, true, buffered = true, afterFrame = true) }
+    @Test fun localChatCloseDoesNotPromoteFailedGeneration(): Unit = runBlocking { exerciseChatClose(5_001, true, truncated = true) }
+    @Test fun localChatCloseDoesNotOutliveGatewayStop(): Unit = runBlocking { exerciseChatClose(5_001, false, stop = true) }
+
     @Test fun fakeSseBuffersOutputAndSendsThinkingSuffixToTheSameGoogleModel(): Unit = runBlocking {
         fixture { service ->
             val firstWritten = CountDownLatch(1)
@@ -664,10 +779,14 @@ class WindowsPlaygroundClientTest {
             return output
         }
 
-        suspend fun withGateway(test: suspend (Int, String) -> Unit) {
+        suspend fun withGateway(
+            clock: () -> Long = { System.nanoTime() / 1_000_000L }, hooks: WindowsGatewayHooks? = null,
+            test: suspend (Int, String) -> Unit,
+        ) {
             val port = ServerSocket(0).use { it.localPort }
             state.update { it.copy(config = it.config.copy(port = port, ipv6Loopback = false)) }
-            val gateway = LocalGateway(state, client, invocations, logs, captures, sseKeepaliveIntervalMs = 40)
+            val gateway = LocalGateway(state, client, invocations, logs, captures, elapsedTime = clock,
+                sseKeepaliveIntervalMs = 40, windowsHooks = hooks)
             try {
                 gateway.start()
                 test(port, state.snapshot.config.apiKey)

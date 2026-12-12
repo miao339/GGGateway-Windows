@@ -7,8 +7,6 @@ import com.gggateway.windows.runtime.WindowsRuntimeBinding
 import com.gggateway.windows.runtime.windowsGatewayHome
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
-import java.awt.Desktop
-import java.net.URI
 import java.nio.file.Path
 
 /** --check never loads preferences. --production adopts the standard port and installed signer. */
@@ -21,9 +19,8 @@ fun main(args: Array<String>) {
         return
     }
     val production = args.contentEquals(arrayOf("--serve", "--production"))
-    val openBrowser = args.contentEquals(arrayOf("--serve", "--open-browser"))
-    require(args.first() == "--serve" && (args.size == 1 || production || openBrowser || args.size == 3 && args[1] == "--data-dir")) {
-        "Use --check or --serve [--production | --open-browser | --data-dir PATH]"
+    require(args.first() == "--serve" && (args.size == 1 || production || args.size == 3 && args[1] == "--data-dir")) {
+        "Use --check or --serve [--production | --data-dir PATH]"
     }
     val home = windowsGatewayHome()
     val root = if (args.size == 3) Path.of(args[2]) else home.resolve("data")
@@ -34,15 +31,7 @@ fun main(args: Array<String>) {
         java.lang.Runtime.getRuntime().addShutdownHook(shutdown)
         try {
             runtime.start(WindowsManagementHooks(runtime, root), binding, automaticAccountMaintenance = true)
-            val url = URI.create("http://127.0.0.1:${runtime.config.port}/")
-            println("GGGateway Windows: $url")
-            if (openBrowser) {
-                try {
-                    Desktop.getDesktop().browse(url)
-                } catch (_: Exception) {
-                    println("请在浏览器打开 $url")
-                }
-            }
+            println("GGGateway Windows: http://127.0.0.1:${runtime.config.port}/")
             awaitCancellation()
         } finally {
             runtime.close()

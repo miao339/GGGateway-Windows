@@ -54,7 +54,7 @@ class WindowsAccountBootstrapTest {
             assertEquals("", bridge.cookiesFor("http://aistudio.google.com/"))
             bridge.acceptSetCookies(Playground.chatUrl(2), listOf(
                 "TOKEN=first; Path=/u/2; Secure", "TOKEN=last; Path=/u/2; Secure",
-                "SID=synthetic-refreshed; Path=/; Secure",
+                "SID=invented-refreshed; Path=/; Secure",
                 "DROP=discard; Path=/; Secure", "DROP=; Path=/; Max-Age=0; Secure",
             ))
             metadata()
@@ -71,7 +71,7 @@ class WindowsAccountBootstrapTest {
         assertEquals(EXPECTED_FIREFOX_USER_AGENT, result.material.userAgent)
         assertEquals("invented-secret-api-key", result.material.apiKey)
         assertTrue(result.account.storedCookies.any { it.name == "TOKEN" && it.content == "last" && it.path == "/u/2" })
-        assertTrue(result.account.storedCookies.any { it.name == "SID" && it.content == "synthetic-refreshed" && it.domain == "aistudio.google.com" })
+        assertTrue(result.account.storedCookies.any { it.name == "SID" && it.content == "invented-refreshed" && it.domain == "aistudio.google.com" })
         assertFalse(result.account.storedCookies.any { it.name == "DROP" })
         assertFailsWith<WindowsAccountBootstrapException> { retainedBridge!!.cookiesFor(Playground.ORIGIN) }
     }

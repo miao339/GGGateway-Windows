@@ -72,6 +72,38 @@ private const val REQUEST_HEADER_LIMIT = 64 * 1024
 private const val RESPONSE_WRITE_SLICE = 64 * 1024
 private const val BUFFERED_STREAM_LIMIT = 32L * 1024 * 1024
 
+/**
+ * A local OpenAI peer only reports transport loss, not why the user went away.
+ * Sample it once using the monotonic request clock. A late close can detach delivery
+ * only from a generation which has started; it never starts or repeats a request.
+ */
+internal class LocalChatPeer(private val startedAt: Long, private val now: () -> Long) {
+    private enum class State { PREPARING, GENERATING, CANCELLED, DETACHED }
+    @Volatile private var state = State.PREPARING
+    val detached: Boolean get() = state == State.DETACHED
+
+    @Synchronized fun beginGeneration() {
+        if (state != State.PREPARING) throw CancellationException("Client disconnected")
+        state = State.GENERATING
+    }
+
+    @Synchronized fun disconnect(): Boolean {
+        state = when (state) {
+            State.PREPARING -> State.CANCELLED
+            State.GENERATING -> if (now() - startedAt > 5_000L) State.DETACHED else State.CANCELLED
+            else -> state
+        }
+        return detached
+    }
+
+    fun acceptsWriteLoss(error: Exception): Boolean = when (error) {
+        is ClientDisconnected -> error.cause !is TimeoutCancellationException && disconnect()
+        // A child writer can be cancelled by CIO. Its request owner must still be live.
+        is CancellationException -> error !is TimeoutCancellationException && detached
+        else -> false
+    }
+}
+
 enum class GatewayPhase { STOPPED, STARTING, RUNNING }
 
 fun interface StreamPower { fun acquire(): AutoCloseable }
@@ -219,6 +251,7 @@ class LocalGateway(
     }
 
     private suspend fun route(call: ApplicationCall, port: Int, id: Long) {
+        val requestStartedAt = elapsedTime()
         val method = call.request.httpMethod
         val rawPath = call.request.path()
         val config = state.snapshot.config
@@ -273,7 +306,7 @@ class LocalGateway(
                 return
             }
             if (method == HttpMethod.Post && (path == "/v1/chat/completions" || target(path) != null)) {
-                invoke(call, protocol, path, safePath, query, catalog, id, contentLength)
+                invoke(call, protocol, path, safePath, query, catalog, id, contentLength, requestStartedAt)
                 return
             }
             throw GatewayFailure(404, "Unsupported route: ${method.value} $safePath")
@@ -302,7 +335,9 @@ class LocalGateway(
     private fun target(path: String): MatchResult? = GatewayRoutePath.parseGeminiAction(path)
 
     private suspend fun invoke(call: ApplicationCall, protocol: ApiProtocol, path: String, safePath: String,
-        query: Map<String, String>, catalog: Catalog, id: Long, contentLength: Long?) {
+        query: Map<String, String>, catalog: Catalog, id: Long, contentLength: Long?, requestStartedAt: Long) {
+        val peer = if (path == "/v1/chat/completions" && windowsHooks != null && call.isDirectLoopback())
+            LocalChatPeer(requestStartedAt, elapsedTime) else null
         val target = target(path)
         val requestedDelivery = target?.let {
             when {
@@ -364,7 +399,7 @@ class LocalGateway(
                 fun armDisconnect() {
                     disconnect?.dispose()
                     disconnect = call.attributes[ClientSocketReadJob].invokeOnCompletion {
-                        requestJob.cancel(CancellationException("Client disconnected"))
+                        if (peer?.disconnect() != true) requestJob.cancel(CancellationException("Client disconnected"))
                     }
                 }
                 fun disarmDisconnect() {
@@ -377,19 +412,25 @@ class LocalGateway(
                     ?: kotlin.coroutines.EmptyCoroutineContext
                 withContext(observation) { streamPower.acquire().use {
                     if (delivery == Delivery.ONE) {
+                        peer?.beginGeneration()
                         upstream.generate(spec, wire, catalog, trace, capture) { conversion.accept(it) {} }
                         ensureLive(id)
                         val payload = conversion.clientResponse() ?: throw GatewayFailure(502, "上游响应为空。")
                         if (capturesOn) clientResponse = capturedJson(payload)
                         trace.returningBufferedResponse()
                         disarmDisconnect()
-                        call.json(payload)
-                        trace.observeClientResponse(payload)
+                        if (peer?.detached != true) try {
+                            call.json(payload)
+                            trace.observeClientResponse(payload)
+                        } catch (error: Exception) {
+                            ensureLive(id)
+                            if (peer?.acceptsWriteLoss(error) != true) throw error
+                        }
                         ensureLive(id)
                         conversion.commitSignatures()
                     } else {
                         val streaming = streamGeneration(call, id, protocol, delivery, spec, wire, catalog, trace, capture, conversion,
-                            armDisconnect = ::armDisconnect, disarmDisconnect = ::disarmDisconnect)
+                            peer, armDisconnect = ::armDisconnect, disarmDisconnect = ::disarmDisconnect)
                         code = streaming.first
                         errorMessage = streaming.second
                         end = if (code == 200) InvocationStatus.SUCCESS else InvocationStatus.ERROR
@@ -403,7 +444,7 @@ class LocalGateway(
                 code = failure.status
                 end = InvocationStatus.ERROR
                 errorMessage = failure.message
-                if (!call.response.isCommitted) {
+                if (!call.response.isCommitted && peer?.detached != true) {
                     disconnect?.dispose()
                     if (failure.retryAfter != null) call.response.header(HttpHeaders.RetryAfter, failure.retryAfter.toString())
                     val payload = windowsClientError(protocol, failure)
@@ -446,7 +487,7 @@ class LocalGateway(
     private suspend fun streamGeneration(
         call: ApplicationCall, id: Long, protocol: ApiProtocol, delivery: Delivery, spec: ModelSpec, wire: JsonArray, catalog: Catalog,
         trace: InvocationTrace, capture: RequestCapture?, conversion: ResponseConversion,
-        armDisconnect: () -> Unit, disarmDisconnect: () -> Unit,
+        peer: LocalChatPeer?, armDisconnect: () -> Unit, disarmDisconnect: () -> Unit,
     ): Pair<Int, String?> {
         val buffered = WindowsModelSelection.isFakeStream(spec.requestId)
         var failure: GatewayFailure? = null
@@ -470,6 +511,7 @@ class LocalGateway(
                         }
                     }
                     try {
+                        peer?.beginGeneration()
                         upstream.generate(spec, wire, catalog, trace, capture) { conversion.accept(it, ::emit) }
                         pending?.forEach { messages.send(Message(event = it)) }
                     } catch (error: CancellationException) {
@@ -479,6 +521,14 @@ class LocalGateway(
                     } finally {
                         messages.close()
                     }
+                }
+                // Keep the same producer in its request scope (including timeouts and shutdown).
+                // Drain its bounded channel even when CIO loses the response writer mid-stream.
+                suspend fun finishLocally() {
+                    for (message in messages) message.failure?.let { failure = it }
+                    producer.join()
+                    ensureLive(id)
+                    if (producer.isCancelled) throw CancellationException("Generation cancelled")
                 }
                 try {
                     val config = state.snapshot.config
@@ -513,18 +563,28 @@ class LocalGateway(
                         buildList { conversion.finish(::add) }.ifEmpty { throw GatewayFailure(502, "上游响应为空。") }
                     } else emptyList()
                     ensureLive(id)
+                    if (peer != null && first == null && !committedEarly) {
+                        producer.join()
+                        if (producer.isCancelled) throw CancellationException("Generation cancelled")
+                    }
+                    if (peer?.detached == true) {
+                        finishLocally()
+                        return@coroutineScope
+                    }
                     val contentType = if (delivery == Delivery.SSE) ContentType.Text.EventStream else ContentType.Application.Json
                     call.response.header("X-Accel-Buffering", "no")
                     writingResponse {
                         call.respondBytesWriter(contentType, HttpStatusCode.OK) {
                             var any = false
                             suspend fun framing(frame: String) {
+                                if (peer?.detached == true) return
                                 writeFrame(frame)
                                 capture?.clientRaw?.append(frame)
                             }
                             if (delivery == Delivery.JSON_ARRAY) framing("[")
                             suspend fun write(event: OutputEvent) {
                                 ensureLive(id)
+                                if (peer?.detached == true) return
                                 val json = event.body.toString()
                                 val payload = if (delivery == Delivery.SSE) "data: $json\n\n"
                                 else (if (any) "," else "") + json
@@ -543,7 +603,7 @@ class LocalGateway(
                                 }
                                 write(event)
                                 if (terminal) {
-                                    terminalDelivered = true
+                                    terminalDelivered = peer?.detached != true
                                     if (watchRemainingUpstream) {
                                         // Re-arm immediately so a hanging upstream still cancels on peer close while preserving 200.
                                         armDisconnect()
@@ -553,7 +613,7 @@ class LocalGateway(
                             }
                             if (committedEarly) {
                                 ensureLive(id)
-                                writeFrame(": keepalive\n\n")
+                                if (peer?.detached != true) writeFrame(": keepalive\n\n")
                             }
                             if (first != null || committedEarly) {
                                 first?.event?.let { writeStreamEvent(it) }
@@ -574,7 +634,7 @@ class LocalGateway(
                                     }
                                     if (received == null) {
                                         ensureLive(id)
-                                        writeFrame(": keepalive\n\n")
+                                        if (peer?.detached != true) writeFrame(": keepalive\n\n")
                                         continue
                                     }
                                     val message = received.getOrNull() ?: break
@@ -582,8 +642,14 @@ class LocalGateway(
                                     message.event?.let { writeStreamEvent(it) }
                                 }
                             }
+                            if (peer != null) {
+                                producer.join()
+                                if (producer.isCancelled) throw CancellationException("Generation cancelled")
+                            }
                             disarmDisconnect()
                             ensureLive(id)
+                            // No client bytes is expected after a buffered stream loses its peer.
+                            if (peer?.detached == true) return@respondBytesWriter
                             val error = failure
                             if (error != null) {
                                 write(OutputEvent(windowsClientError(protocol, error)))
@@ -605,6 +671,10 @@ class LocalGateway(
                             }
                         }
                     }
+                } catch (error: Exception) {
+                    ensureLive(id)
+                    if (peer?.acceptsWriteLoss(error) != true) throw error
+                    finishLocally()
                 } finally {
                     producer.cancel()
                     messages.cancel()

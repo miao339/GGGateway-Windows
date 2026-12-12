@@ -28,7 +28,8 @@ class WindowsAccountManagementTest {
             storedCookies = listOf(CookieSeed("SAPISID", "synthetic-only", ".google.com")))
         val initial = WindowsPreferences()
         WindowsPreferencesStore(root).save(initial.copy(
-            config = initial.config.copy(port = port, proxyUrl = "http://127.0.0.1:1"),
+            config = initial.config.copy(port = port, proxyUrl = "http://127.0.0.1:1",
+                signerExecutable = root.resolve("missing-synthetic.exe").toString()),
             gateway = initial.gateway.copy(config = initial.gateway.config.copy(port = port, ipv6Loopback = false,
                 saveCaptures = saveCaptures),
                 accounts = listOf(account)),

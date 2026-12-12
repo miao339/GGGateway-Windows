@@ -124,3 +124,30 @@ test('bulk actions only affect their own model group and save the exact API IDs'
   assert.deepEqual(selected(2), ['假流式-' + h, '假流式-' + c, h, c]);
   assert.match(f.$('modelSummary').textContent, /4 \/ 4/);
 });
+
+test('a status read started before deletion cannot repaint the removed account', async () => {
+  const f = fixture();
+  const start = html.indexOf('    async function refreshStatus()');
+  const end = html.indexOf('    async function refreshAccount(id)', start);
+  assert.ok(start >= 0 && end > start);
+  const errors = [];
+  Object.assign(f.context, {
+    replayPortUi: { revision: 0 }, liveProgress: { online: false }, phaseNames: {},
+    setTimeout: () => 1, clearTimeout() {}, scheduleStatus() {}, renderReplayStatus() {},
+    renderRegionPause() {}, renderConnectionAddress() {}, renderReplayPort() {},
+    refreshRecordsForVersion() {}, refreshDiagnosticsForVersion() {}, count: String,
+    errorAt(_id, message) { if (message) errors.push(message); },
+  });
+  vm.runInContext(html.slice(start, end), f.context);
+  f.render([account]); f.confirm(true);
+  const status = [];
+  f.respond((path) => path === '/__ggw/status' ? new Promise((resolve) => status.push(resolve)) : {});
+  const pending = f.context.refreshStatus();
+  await f.context.deleteAccount(account.id);
+  status[0]({ accounts: [account] }); await pending;
+  assert.doesNotMatch(f.text(), /虚构账号/);
+  assert.equal(status.length, 2);
+  status[1]({ accounts: [] }); await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.$('availableCount').textContent, '0');
+  assert.equal(f.$('accountSummary').textContent, '0 个账号'); assert.deepEqual(errors, []);
+});

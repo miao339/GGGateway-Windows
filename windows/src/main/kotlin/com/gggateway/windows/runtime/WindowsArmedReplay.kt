@@ -8,18 +8,58 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import java.util.UUID
 
 /** A user-owned, one-shot slot. No account access or upstream work is performed here. */
 internal class WindowsArmedReplay(
     private val readRecord: (String) -> WindowsResultRecord,
     private val validateRecord: (WindowsResultRecord) -> Unit,
 ) {
-    class Armed(val record: WindowsResultRecord, val selection: WindowsReplayParts?, val native: JsonObject)
+    class Armed(val record: WindowsResultRecord, val selection: WindowsReplayParts?, val native: JsonObject) {
+        val deliveryId = UUID.randomUUID().toString()
+
+        fun metadata() = buildJsonObject {
+            put("deliveryId", deliveryId); put("resultId", record.id); put("model", record.model)
+            selection?.let { put("kinds", JsonArray(it.kinds.map(::JsonPrimitive))) }
+        }
+    }
     private val lock = Any()
     private var armed: Armed? = null
+    private val session = UUID.randomUUID().toString()
+    private var revision = 0L
+    private val sending = linkedMapOf<String, JsonObject>()
+    // One-shot responses can be faster than a long-poll round trip. Keep only opaque IDs
+    // and outcomes, not prompts, errors, models or result content, after delivery.
+    private val receipts = linkedMapOf<String, JsonPrimitive>()
+    private val updates = MutableStateFlow(snapshot())
+    val progress = updates.asStateFlow()
+
+    private fun snapshot() = buildJsonObject {
+        put("session", session); put("revision", revision)
+        put("state", if (armed == null) "idle" else "armed"); put("oneShot", true)
+        armed?.metadata()?.forEach { (key, value) -> put(key, value) }
+        put("sending", JsonArray(sending.values.toList()))
+        put("receipts", JsonObject(receipts.toMap()))
+    }
+
+    private fun publish(): JsonObject {
+        revision++
+        return snapshot().also { updates.value = it }
+    }
+
+    // The generic status route also serves non-management clients. Do not expose
+    // the local progress stream or its delivery IDs there.
+    fun status(): JsonObject = JsonObject(progress.value.filterKeys {
+        it == "state" || it == "oneShot" || it == "resultId" || it == "model" || it == "kinds"
+    })
 
     fun arm(resultId: String, kinds: JsonElement? = null): JsonObject {
         val selection = WindowsReplayParts.parse(kinds)
@@ -27,33 +67,54 @@ internal class WindowsArmedReplay(
         requireComplete(record)
         validateRecord(record)
         val next = Armed(record, selection, selection?.select(record.native) ?: record.native)
-        return synchronized(lock) { armed = next; status() }
+        return synchronized(lock) { armed = next; publish() }
     }
 
-    fun cancel(): JsonObject = synchronized(lock) { armed = null; status() }
-
-    fun status(): JsonObject = synchronized(lock) { buildJsonObject {
-        put("state", if (armed == null) "idle" else "armed")
-        put("oneShot", true)
-        armed?.let {
-            put("resultId", it.record.id); put("model", it.record.model)
-            it.selection?.let { selection -> put("kinds", JsonArray(selection.kinds.map(::JsonPrimitive))) }
-        }
-    } }
+    fun cancel(): JsonObject = synchronized(lock) {
+        if (armed == null) return progress.value
+        armed = null
+        publish()
+    }
 
     /** A matching request consumes even a missing/changed record; it must fail without generating. */
-    fun claim(requestedModel: String): Armed? {
-        val selected = synchronized(lock) {
-            val current = armed ?: return null
-            if (modelKey(current.record.model) != modelKey(requestedModel)) return null
-            armed = null
-            current
-        }
+    private fun take(requestedModel: String, trackDelivery: Boolean): Armed? = synchronized(lock) {
+        val current = armed ?: return null
+        if (modelKey(current.record.model) != modelKey(requestedModel)) return null
+        armed = null
+        if (trackDelivery) sending[current.deliveryId] = current.metadata()
+        publish()
+        current
+    }
+
+    private fun checkCurrent(selected: Armed) {
         val record = readRecord(selected.record.id)
         requireComplete(record)
         if (record != selected.record) throw GatewayFailure(409, "待回放的结果已经改变，本次未交付，也没有请求上游。")
         validateRecord(record)
-        return selected
+    }
+
+    fun claim(requestedModel: String): Armed? = take(requestedModel, false)?.also(::checkCurrent)
+
+    suspend fun deliverMatching(requestedModel: String, write: suspend (Armed) -> Boolean): Boolean {
+        val selected = take(requestedModel, true) ?: return false
+        var outcome = "failed"
+        try {
+            withContext(Dispatchers.IO) { checkCurrent(selected) }
+            val sent = write(selected)
+            currentCoroutineContext().ensureActive()
+            if (sent) outcome = "completed"
+            return true
+        } catch (cancelled: CancellationException) {
+            outcome = "cancelled"
+            throw cancelled
+        } finally {
+            synchronized(lock) {
+                sending.remove(selected.deliveryId)
+                receipts[selected.deliveryId] = JsonPrimitive(outcome)
+                if (receipts.size > 16) receipts.remove(receipts.keys.first())
+                publish()
+            }
+        }
     }
 
     suspend fun deliver(
@@ -62,9 +123,11 @@ internal class WindowsArmedReplay(
     ): Boolean {
         // An ordinary generation may use its legacy default, but that is not explicit replay intent.
         if (protocol == ApiProtocol.OPENAI && request["model"].text.isNullOrBlank()) return false
-        val selected = withContext(Dispatchers.IO) { claim(requestedModel) } ?: return false
-        WindowsReplayDelivery.deliver(call, selected, protocol, request, requestedModel, stream, jsonArray, signatures)
-        return true
+        return deliverMatching(requestedModel) { selected ->
+            WindowsReplayDelivery.deliver(call, selected, protocol, request, requestedModel, stream, jsonArray, signatures)
+            // A local write is observable; a client rendering the response is not.
+            call.response.isSent && call.response.status() == HttpStatusCode.OK
+        }
     }
 
     private fun requireComplete(record: WindowsResultRecord) {
