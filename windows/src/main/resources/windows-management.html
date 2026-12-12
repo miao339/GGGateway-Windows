@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- 2026-12-12: 修改管理页排版、记录和请求状态显示及前端刷新逻辑。沿用仓库 AGPL-3.0 许可及原作者声明。 -->
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -43,29 +44,30 @@
     })();
   </script>
   <style>
+    /* 纸本：界面以真实的本机状态、进度和档案为准。 */
+    :root{
+     --serif:"Noto Serif CJK SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
+     --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+     --page:#faf8f1;--surface:#fdfbf5;--sidepaper:#f4f1e8;--soft:#f1eee4;
+     --ink:#282925;--muted:#67685e;--sub:#78786d;--line:#dcd9cd;--edge:#cbc8ba;--rule:#959588;
+     --accent:#954332;--tint:#f6ebe0;--green:#296857;--mint:#e9f0e8;
+     --amber:#875c1e;--sand:#f6edd9;--violet:#516686;--iris:#e6eaf0;
+     --red:#a0372b;--blush:#f6e5dc;--shadow:none;--bar:76px;
+    }
+    :root[data-theme=dark]{
+     --page:#20211f;--surface:#252622;--sidepaper:#242520;--soft:#2d2e29;
+     --ink:#eeeee4;--muted:#c0bfb2;--sub:#aaa999;--line:#42433a;--edge:#595a4f;--rule:#818072;
+     --accent:#eba08a;--tint:#382d27;--green:#8cc9b3;--mint:#253b33;
+     --amber:#e6ba76;--sand:#393326;--violet:#a0bddf;--iris:#263645;--red:#ffa190;--blush:#462f29;
+    }
     :root {
-      color-scheme: light;
-      --paper: #f3f3f1;
-      --surface: #fff;
-      --soft: #f7f7f5;
-      --ink: #262624;
-      --muted: #595956;
-      --line: #d5d5d1;
-      --faint-line: #e5e5e1;
-      --accent: #494946;
-      --accent-dark: #30302e;
-      --accent-soft: #eaeae6;
-      --good: #464643;
-      --amber: #795016;
-      --amber-soft: #fff5df;
-      --red: #9c342d;
-      --control-bg: #f5f5f2;
-      --control-border: #91918c;
-      --hover: #e9e9e5;
-      --hover-border: #777773;
-      --accent-border: #a2a29c;
-      --on-accent: #fff;
-      --pill-bg: #ecece8;
+      color-scheme: light; --gutter: clamp(20px,2.7vw,46px); --radius: 5px;
+      --paper: var(--page); --accent-dark: var(--accent); --accent-soft: var(--tint);
+      --good: var(--green); --good-bg: var(--mint); --amber-soft: var(--sand);
+      --control-bg: var(--surface); --control-border: var(--edge); --hover: var(--soft);
+      --hover-border: var(--rule); --accent-border: color-mix(in srgb,var(--accent) 50%,var(--edge));
+      --on-accent: var(--surface); --pill-bg: var(--soft); --faint-line: var(--line); --focus: var(--accent);
+      --red-bg: var(--blush); --red-border: var(--red); --amber-border: var(--amber);
       --account-ready-fg: #16603b;
       --account-ready-bg: #e0f4e7;
       --tier-free-fg: #715400;
@@ -74,42 +76,9 @@
       --tier-pro-bg: #e4efff;
       --tier-ultra-fg: #653699;
       --tier-ultra-bg: #f1e8ff;
-      --good-bg: #e5e5e1;
-      --red-bg: #fff0ee;
-      --red-border: #c17369;
-      --amber-border: #bc8c38;
-      --focus: #51514d;
-      --masthead: linear-gradient(112deg, #fafaf8, #f1f1ee 68%, #e5e5e1);
-      --radius: 15px;
-      --gutter: clamp(16px, 1.8vw, 26px);
-      --mono: "IBM Plex Mono", Consolas, "Microsoft YaHei UI", monospace;
-      font: 14px/1.55 Inter, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-      color: var(--ink);
-      background: var(--paper);
     }
-    :root[data-theme="dark"] {
+    :root[data-theme=dark] {
       color-scheme: dark;
-      --paper: #262624;
-      --surface: #30302e;
-      --soft: #2a2a28;
-      --ink: #f2f2ee;
-      --muted: #bfbfba;
-      --line: #51514d;
-      --faint-line: #42423f;
-      --accent: #ccccc7;
-      --accent-dark: #e3e3de;
-      --accent-soft: #41413e;
-      --good: #dadad4;
-      --amber: #f0cc90;
-      --amber-soft: #443827;
-      --red: #ffbab0;
-      --control-bg: #373735;
-      --control-border: #81817c;
-      --hover: #40403d;
-      --hover-border: #a4a49f;
-      --accent-border: #777772;
-      --on-accent: #242422;
-      --pill-bg: #40403c;
       --account-ready-fg: #8ee3aa;
       --account-ready-bg: #203e2c;
       --tier-free-fg: #f7d966;
@@ -118,13 +87,12 @@
       --tier-pro-bg: #243750;
       --tier-ultra-fg: #d5b0ff;
       --tier-ultra-bg: #3c2d4e;
-      --good-bg: #40403d;
-      --red-bg: #482f2d;
-      --red-border: #b6776d;
-      --amber-border: #b89258;
-      --focus: #d5d5cf;
-      --masthead: linear-gradient(112deg, #1f1f1d, #262624 68%, #363633);
     }
+    html { scroll-padding-top: calc(var(--bar) + var(--shelf-height, 0px) + 12px); }
+    :root { --masthead: var(--surface); color: var(--ink); background: var(--paper); font: 14px/1.55 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif; }
+    h1,h2,h3 { font-family: var(--serif); letter-spacing: .045em; }
+    #phase[data-kind=ok] { color: var(--green); }
+    #phase[data-kind=error] { color: var(--red); }
     *, *::before, *::after { box-sizing: border-box; }
     body { margin: 0; }
     button, input, textarea, select { font: inherit; }
@@ -151,22 +119,22 @@
     .pill { display: inline-block; border-radius: 5px; padding: 2px 7px; font-size: 12px; font-weight: 550; line-height: 1.5; white-space: nowrap; color: var(--muted); background: var(--pill-bg); }
     .pill.good { color: var(--good); background: var(--good-bg); }
     .pill.warning { color: var(--amber); background: var(--amber-soft); }
+    .pill.warning.failed { color: var(--red); background: var(--red-bg); }
     .account .status-ready { color: var(--account-ready-fg); background: var(--account-ready-bg); }
     .account .tier-free { color: var(--tier-free-fg); background: var(--tier-free-bg); }
     .account .tier-pro { color: var(--tier-pro-fg); background: var(--tier-pro-bg); }
     .account .tier-ultra { color: var(--tier-ultra-fg); background: var(--tier-ultra-bg); }
 
-    .frame { max-width: 1500px; margin-inline: auto; padding-inline: clamp(18px, 3.4vw, 58px); }
-    .masthead { color: var(--ink); background: var(--masthead); border-bottom: 3px solid var(--line); }
-    .topbar { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(340px, 1.2fr) auto; gap: clamp(18px, 3.6vw, 64px); align-items: center; padding-block: 22px; }
+    .frame { max-width: 1700px; margin-inline: auto; padding-inline: var(--gutter); }
+    .masthead { position: sticky; top: 0; z-index: 8; background: var(--surface); border-bottom: 1px solid var(--edge); }
+    .topbar { display: grid; grid-template-columns: minmax(200px,1fr) minmax(300px,1fr) auto; align-items: center; gap: 22px; min-height: calc(var(--bar) - 1px); padding-block: 8px; }
     .brand, .health { display: flex; align-items: center; }
     .brand { gap: 13px; min-width: 0; }
-    .mark { flex: 0 0 42px; height: 42px; position: relative; border-radius: 10px; color: var(--ink); background: var(--accent-soft); border: 1px solid var(--control-border); }
-    .mark::before, .mark::after { content: ""; position: absolute; width: 15px; height: 20px; border: 3px solid currentColor; border-right: 0; border-radius: 3px 0 0 3px; }
-    .mark::before { left: 8px; top: 9px; }
-    .mark::after { left: 17px; top: 13px; height: 16px; width: 13px; border-color: var(--muted); }
+    .mark { flex: 0 0 26px; height: 31px; position: relative; color: var(--accent); border: 1.5px solid currentColor; border-radius: 2px; }
+    .mark::before { content: ""; position: absolute; left: 5px; inset-block: 0; border-inline-start: 1px solid currentColor; }
+    .mark::after { content: ""; position: absolute; top: 7px; left: 10px; width: 10px; border-top: 1px solid currentColor; box-shadow: 0 5px currentColor, 0 10px currentColor; }
     .title { min-width: 0; }
-    .title h1 { font-size: clamp(22px, 1.9vw, 29px); line-height: 1.16; letter-spacing: -.045em; margin: 0; font-weight: 700; }
+    .title h1 { font: 700 22px/1.2 var(--serif); letter-spacing: -.035em; margin: 0; }
     .title p { color: var(--muted); margin: 4px 0 0; font-size: 12px; }
     #baseUrl { font: 12px/1.45 var(--mono); overflow-wrap: anywhere; }
     #baseUrl:not(:empty)::before { content: " / "; }
@@ -201,12 +169,11 @@
     .health button { border-color: var(--hover-border); margin-inline-start: 4px; }
     .health button:hover:not(:disabled) { border-color: var(--muted); }
 
-    .shell { padding-block: 27px 30px; }
-    .workspace { display: grid; grid-template-columns: clamp(265px, 23vw, 312px) minmax(0, 1fr); grid-template-areas: "settings records"; gap: clamp(16px, 2vw, 30px); align-items: start; }
+    .shell { padding-bottom: 22px; }
+    .workspace { display: grid; grid-template-columns: clamp(246px,21vw,294px) minmax(0,1fr); grid-template-areas: "settings records"; gap: var(--gutter); align-items: start; }
     .results { grid-area: records; min-width: 0; }
-    .sidebar { grid-area: settings; min-width: 0; }
+    .sidebar { grid-area: settings; min-width: 0; position: sticky; top: var(--bar); background: var(--sidepaper); max-height: calc(100dvh - var(--bar)); overflow: auto; scrollbar-width: thin; }
     .jump-nav { display: none; }
-    .results.panel, .sidebar { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: 0 3px 10px #20201e06; }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px var(--gutter); }
     .panel-head h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
     .panel-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -226,7 +193,7 @@
     .sidebar summary::after { right: 20px; top: calc(50% - 5px); transform: rotate(135deg); }
     .sidebar summary:hover { background: var(--soft); }
     .sidebar > details:last-child:not([open]) summary { border-radius: inherit; }
-    .sidebar details[open] > summary { color: var(--accent); }
+    .sidebar details[open] > summary { color: var(--ink); background: var(--surface); }
     .sidebar details[open] > summary::after { transform: rotate(-45deg); top: calc(50% - 1px); }
     .summary-note, #diagnosticsSummary { font-size: 12px; font-weight: 400; color: var(--muted); }
     .accounts { list-style: none; margin: 0; padding: 0 16px 7px; }
@@ -266,80 +233,135 @@
     .model-choice small, .model-empty { display: block; font-size: 12px; color: var(--muted); }
     .model-empty { padding: 0 10px; }
 
-    .results { --action-width: 57px; --log-grid: minmax(0, 1.13fr) minmax(100px, .66fr) minmax(0, 1fr); }
-    .results-header { padding-block: 20px 19px; }
-    .results-header h2 { font-size: clamp(21px, 1.65vw, 26px); line-height: 1.3; font-weight: 680; }
-    .refresh-button { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-border); flex: none; }
-    .record-columns, .record-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width); gap: 12px; align-items: center; padding-inline: var(--gutter); }
-    .record-columns { padding-block: 8px; background: var(--soft); border-block: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 550; }
-    .column-titles, .record, .progress-row { display: grid; grid-template-columns: var(--log-grid); gap: 12px; align-items: center; }
+    .results { --action-width: 100px; }
+    #recordShelf {
+      position: sticky; top: var(--bar); z-index: 3; isolation: isolate; padding: 18px 0 10px;
+      background: var(--page); box-shadow: 0 1px var(--line);
+    }
+    .results-header { padding: 0 0 15px; }
+    .results-header h2 { font-size: 28px; line-height: 1.32; letter-spacing: .04em; }
+    .refresh-button { color: var(--muted); background: transparent; border-color: transparent; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 20px 0 13px; }
+    .section-head h3 { margin: 0; font-size: 17px; }
+    .section-head > span { color: var(--muted); font-size: 12px; }
+    #liveBody { min-height: 0; max-height: min(28dvh, 252px); overflow: auto; scrollbar-width: thin; flex: 1; display: flex; flex-direction: column; }
+    #liveBody > * { flex-shrink: 0; }
+    #liveBody:has(.armed-replay:not([hidden])) #progressEmpty { display: none; }
+    .ledger-overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: var(--sidepaper); }
+    .live-sheet, #pageStats { min-width: 0; padding: 15px clamp(17px,1.8vw,30px); }
+    .sheet-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    #progressTotal { color: var(--muted); font: 13px var(--mono); }
+    .live-sheet { display: flex; flex-direction: column; }
+    #progressEmpty { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 69px; margin: 4px 0; color: var(--muted); }
+    #progressEmpty .ico { color: var(--sub); width: 20px; height: 20px; }
+    #progressPanel { margin-top: 2px; }
+    .progress-row { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; padding: 10px 0; }
+    .progress-row:last-child { padding-bottom: 0; }
+    #progressRows:has(> .progress-row:nth-child(3)) .progress-row { padding-block: 6px; row-gap: 2px; }
+    .progress-row + .progress-row,
+    #liveBody:has(.armed-replay:not([hidden])) #progressPanel { border-top: 1px dashed var(--line); }
+    .progress-phase { align-self: start; font-size: 12px; line-height: 20px; color: var(--amber); display: flex; align-items: center; gap: 7px; }
+    .progress-phase::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
+    .progress-phase.generating { color: var(--green); }
+    .progress-phase.generating::before { background: currentColor; }
+    .progress-phase.saving { color: var(--violet); }
+    .progress-row .record-meta:empty { display: none; }
+    .progress-stats { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
+    .progress-stats > span { font: 12px/1.6 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+    .progress-stats .record-rate.measured { color: var(--ink); }
+    .progress-stats .record-time:empty::after { content: "—"; }
+    .progress-stats .record-rate::before { content: attr(data-label) " "; }
+    .progress-stats .record-rate::after { content: " Token/s"; }
+    .progress-stats .record-total::before { content: "总 Token "; }
+    #pageStats { border-inline-start: 1px solid var(--line); }
+    #pageStats dl { display: grid; grid-template-columns: 1fr auto; row-gap: 10px; color: var(--muted); margin: 13px 0 0; align-items: baseline; }
+    #pageStats dd { text-align: end; margin: 0; color: var(--ink); font: 600 14px/1.6 var(--mono); }
+    #pageStats dt, #pageStats dd { min-width: 0; overflow-wrap: anywhere; }
+    #pageStats .subtle { margin-inline-start: auto; }
+    .sheet-heading h3 { margin: 0; font: 700 16px/1.5 var(--serif); }
+    .progress-phase { white-space: nowrap; }
+    .ico { stroke: currentColor; stroke-width: 1.7; fill: none; flex: none; }
+    .record-columns, .record-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width); gap: clamp(18px,2vw,38px); align-items: center; padding-inline: clamp(16px,1.8vw,30px); }
+    .record-columns { padding-block: 12px; background: var(--sidepaper); color: var(--muted); font-size: 12px; }
+    .column-titles, .record { display: grid; grid-template-columns: minmax(0, calc(50% - 28px)) minmax(128px, 152px) minmax(72px, 1fr); gap: 18px; align-items: center; }
     .column-titles > :first-child { padding-inline-start: 18px; }
     .column-titles > :nth-child(2), .record-columns > :last-child { text-align: center; }
-    .column-titles > :last-child { text-align: end; }
-    .record-entry + .record-entry { border-top: 1px solid var(--faint-line); }
-    .record-row:has(.record[aria-expanded=true]) { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+    .column-titles > :last-child { text-align: end; padding-inline-end: 11px; }
+    .record-entry + .record-entry { border-top: 1px solid var(--line); }
+    .record-entry:has(.record[aria-expanded=true]) {
+      --accent: var(--ink); --accent-dark: var(--ink); --accent-border: var(--rule); --focus: var(--ink);
+      --accent-soft: #fffefa;
+    }
+    :root[data-theme=dark] .record-entry:has(.record[aria-expanded=true]) { --accent-soft: #353634; }
+    .record-row:has(.record[aria-expanded=true]) { background: var(--accent-soft); box-shadow: inset 2px 0 var(--sub); }
     .record-row:hover { background-color: var(--hover); }
-    .record { width: 100%; min-width: 0; min-height: 72px; border: 0; border-radius: 3px; text-align: start; background: transparent; padding: 12px 0; line-height: 1.5; }
+    .record { width: 100%; min-width: 0; min-height: 70px; border: 0; border-radius: 0; text-align: start; background: transparent; padding: 16px 0; line-height: 1.5; }
     .record:hover:not(:disabled) { background: transparent; }
     .record-main { position: relative; min-width: 0; }
     .record .record-main { padding-inline-start: 18px; }
     .record .record-main::before { left: 1px; top: .52em; width: 6px; height: 6px; }
     .record[aria-expanded=true] .record-main::before { border-color: var(--accent); transform: rotate(135deg); }
-    .record-model { font-weight: 650; font-size: 15px; line-height: 1.42; overflow-wrap: anywhere; }
-    .record-meta, .record-time, .record-size, .record-total, .record-rate { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .record-model { font-weight: 600; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+    .record-meta, .record-time, .record-total, .record-rate { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
     .record-meta { margin-top: 3px; }
-    .record-rate-block { display: flex; flex-direction: column; align-items: center; justify-self: center; gap: 3px; min-width: 0; }
-    .record-rate, .record-total { text-align: center; }
-    .record-rate.measured { color: var(--ink); font-weight: 600; }
-    .record-rate-divider { width: 32px; height: 1px; background: var(--line); }
-    .record-side { display: grid; gap: 4px; min-width: 0; text-align: end; }
-    .record-final { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 4px 7px; }
-    .record-time { white-space: nowrap; }
-    .record-size { overflow-wrap: anywhere; }
-    .record-replay { color: var(--accent); border-color: var(--accent-border); }
-    .records-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 13px var(--gutter); border-top: 1px solid var(--line); }
-    .retention { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px var(--gutter); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: var(--soft); }
-    .retention p { margin: 0; font-size: 12px; color: var(--muted); }
-    .retention button { flex: none; }
-    #resultsEmpty { display: grid; align-content: center; gap: 3px; min-height: 145px; border-top: 1px solid var(--faint-line); }
+    .record > .record-rate { text-align: center; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+    .record > .record-rate.measured { color: var(--ink); }
+    .record-final { display: flex; justify-content: flex-end; }
+    .record-final .pill { padding: 0; background: transparent; font-weight: 450; display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+    .record-final .pill.good::before { content: ""; border: solid currentColor; border-width: 0 1px 1px 0; width: 6px; height: 11px; transform: translateY(-1px) rotate(45deg); }
+    .record-final .pill.warning::before { content: "!"; width: 13px; flex: 0 0 13px; height: 13px; border-radius: 50%; text-align: center; font: 10px/12px var(--mono); border: 1px solid currentColor; }
+    .record-stats { font-size: 13px; color: var(--muted); margin: 0 0 15px; line-height: 1.9; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .record-stats > span { display: inline-block; margin-inline-end: 1.4em; }
+    .record-stats > span:last-child { margin-inline-end: 0; }
+    .record-replay[data-phase=waiting], #replayDetail[data-phase=waiting] { color: var(--amber); background: var(--sand); opacity: 1; border-color: var(--amber); }
+    .record-replay.small { min-height: 37px; padding-inline: 9px; }
+    .record-replay { background: transparent; border-color: var(--edge); }
+    .record-replay:not(:disabled):hover { color: var(--accent); border-color: var(--accent); background: var(--surface); }
+    .records-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; padding: 16px 0; border-top: 1px solid var(--edge); }
+    #resultsEmpty { display: grid; align-content: center; gap: 3px; min-height: 145px; }
     #resultsEmpty strong { color: var(--ink); font-size: 16px; }
-    .progress-panel { padding: 12px var(--gutter); border-block: 1px solid var(--accent-border); background: var(--accent-soft); }
-    .progress-panel h3 { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; color: var(--accent); font-size: 13px; }
-    .progress-panel h3::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-    .progress-row { padding: 8px 0; }
-    .progress-row + .progress-row { border-top: 1px solid var(--line); }
-    .progress-phase { color: var(--accent-dark); background: var(--good-bg); }
-    .armed-replay { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 var(--gutter) 14px; padding: 9px 12px; border: 1px solid var(--accent-border); border-radius: 8px; color: var(--accent-dark); background: var(--accent-soft); font-size: 13px; overflow-wrap: anywhere; }
-    .armed-replay button { flex: none; }
+    .armed-replay { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 15px; min-height: 53px; padding-block: 9px; }
+    .armed-replay { grid-template-columns: minmax(0,1fr) auto auto; }
+    .armed-replay .progress-phase { align-self: center; white-space: nowrap; }
+    #armedSelection:not(:empty) { display: block; margin-top: 3px; }
+    #cancelReplay { padding-inline: 10px; font-size: 12px; color: var(--muted); }
 
-    .record-body { background: var(--soft); border-block: 1px solid var(--line); padding: 12px var(--gutter) 16px; }
+    .record-body { background: var(--surface); border-top: 1px solid var(--line); padding: 22px clamp(18px,2.5vw,42px) 24px; }
     .loading-label { padding: 10px; font-size: 13px; color: var(--muted); }
-    .reader-replay { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding-top: 14px; }
-    .replay-options { display: flex; align-items: center; flex: 1 1 265px; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .reader-replay { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; padding-top: 20px; }
+    .replay-options { display: flex; align-items: center; flex: 1 1 265px; flex-wrap: wrap; gap: 9px; min-width: 0; }
     .replay-options > .subtle { margin-inline-end: 5px; font-weight: 600; }
     .replay-option { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--control-bg); font-size: 13px; font-weight: 450; cursor: pointer; }
     .replay-option:has(:checked) { color: var(--accent-dark); border-color: var(--accent-border); background: var(--accent-soft); }
     .replay-option:has(:disabled) { color: var(--muted); background: var(--soft); cursor: default; }
     #replayDetail { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     #replayDetail:hover:not(:disabled) { background: var(--accent-dark); }
-    .replay-hint { margin: 6px 0 12px; color: var(--muted); font-size: 12px; }
-    .record-files { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .replay-hint { margin: 10px 0 18px; color: var(--muted); font-size: 12px; }
+    .record-files { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 15px; border-top: 1px solid var(--line); }
     .record-files > span { margin-inline-end: 4px; }
     .archive-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
     #archiveDialog { width: min(860px, calc(100% - 28px)); }
     #archiveDialog .content { min-height: 72px; max-height: 55vh; margin: 12px 0; border-radius: 8px; background: var(--soft); }
     #archiveDialog .dialog-actions { align-items: center; }
     #archiveInfo { margin: 0; color: var(--muted); }
-    .tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px 8px 0 0; background: var(--surface); scrollbar-width: thin; }
-    .tab { flex: none; border: 0; border-radius: 0; padding: 9px 12px; font-size: 13px; background: transparent; color: var(--muted); }
-    .tab[aria-selected=true] { color: var(--accent-dark); font-weight: 650; box-shadow: inset 0 -3px var(--accent); }
+    .tabs { display: flex; align-items: stretch; gap: 2px; overflow-x: auto; border: 1px solid var(--line); border-radius: 4px 4px 0 0; background: var(--surface); scrollbar-width: thin; }
+    .tab { flex: none; border: 0; border-radius: 0; padding: 12px 17px; font-size: 13px; background: transparent; color: var(--muted); }
+    .tab[aria-selected=true] { color: var(--ink); background: var(--accent-soft); font-weight: 650; box-shadow: inset 0 -2px var(--ink); }
     .tab:focus-visible { outline-offset: -4px; }
-    .reader-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; padding: 7px 12px; border-inline: 1px solid var(--line); background: var(--soft); }
-    .content { margin: 0; padding: 17px clamp(12px, 1.5vw, 24px); min-height: 135px; max-height: min(62vh, 550px); overflow: auto; border: 1px solid var(--line); border-radius: 0 0 8px 8px; background: var(--surface); font: inherit; font-size: 15px; line-height: 1.8; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .reader-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; border-inline: 1px solid var(--line); background: var(--soft); }
+    .content { margin: 0; padding: 21px clamp(14px, 2vw, 32px); min-height: 140px; max-height: min(54vh, 530px); overflow: auto; border: 1px solid var(--line); border-radius: 0 0 4px 4px; background: var(--surface); font: 16px/1.9 var(--serif); tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
     .content.json { font: 13px/1.7 var(--mono); }
-    .result-google-error, .result-warning, .diagnostic-note { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 9px; padding: 8px 11px; border-radius: 5px; font-size: 13px; }
+    .result-google-error, .result-warning, .result-attempt, .diagnostic-note { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 12px; padding: 11px 15px; border-radius: 5px; font-size: 13px; }
+    #resultAttempts:not(:empty) { margin-bottom: 18px; }
+    #resultWarning[data-kind=error], .diagnostic-row[data-kind=error] .diagnostic-note,
     .result-google-error { background: var(--red-bg); color: var(--red); border-left: 3px solid var(--red-border); font-weight: 600; }
     .result-warning, .diagnostic-note { background: var(--amber-soft); color: var(--amber); border-left: 3px solid var(--amber-border); }
+    .result-attempt { border-left: 3px solid currentColor; color: var(--amber); background: var(--amber-soft); }
+    .result-attempt[data-kind=ok] { color: var(--green); background: var(--mint); }
+    .result-attempt[data-kind=error] { color: var(--red); background: var(--red-bg); }
+    .retention { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px var(--gutter); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); background: var(--soft); }
+    .retention p { margin: 0; font-size: 12px; color: var(--muted); }
+    .retention button { flex: none; }
     #diagnosticsPanel .panel-head { padding: 0 16px 12px; flex-wrap: wrap; }
     #diagnosticsList { max-height: min(55vh, 34rem); overflow: auto; }
     #diagnosticsPages { padding: 10px; gap: 6px; }
@@ -348,15 +370,20 @@
     .diagnostic-actions { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
     .diagnostic-body { margin-top: 8px; }
     .diagnostic-original, .region-notice pre { max-height: 250px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 6px; background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); font: 12px/1.55 var(--mono); }
+    .diagnostic-row[data-kind=ok] strong { color: var(--green); }
+    .diagnostic-row[data-kind=error] strong { color: var(--red); }
+    .diagnostic-row:not([data-kind=error]) .diagnostic-original { background: var(--soft); color: var(--ink); border-color: var(--line); }
+    .diagnostic-row[data-kind=ok] .diagnostic-note { background: var(--mint); color: var(--green); border-color: currentColor; }
     .diagnostic-empty { padding: 15px; text-align: center; color: var(--muted); }
     .region-notice { margin: 0 0 18px; padding: 14px 18px; border: 1px solid var(--amber-border); border-left: 4px solid var(--amber-border); background: var(--amber-soft); border-radius: 9px; }
     .region-notice h2 { margin: 0; font-size: 17px; }
     .region-notice p { margin: 6px 0; }
     .region-notice pre { max-height: 180px; }
     .region-notice-actions { margin-top: 10px; }
-    .feedback { position: fixed; z-index: 5; inset-inline-end: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(450px, calc(100% - 28px)); padding: 8px 9px 8px 14px; background: var(--accent-soft); color: var(--accent-dark); border: 1px solid var(--accent-border); border-radius: 9px; box-shadow: 0 6px 20px #20201e24; }
+    .feedback { position: fixed; z-index: 16; inset-inline-end: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(450px, calc(100% - 28px)); padding: 8px 9px 8px 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--accent-border); border-radius: 9px; box-shadow: 0 6px 20px #20201e24; }
     .feedback span { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
     .feedback button { flex: none; color: var(--ink); }
+    .feedback[data-kind=success] { color: var(--green); border-color: var(--green); background: var(--mint); }
     .feedback[data-kind=error] { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
     dialog { width: min(560px, calc(100% - 28px)); max-height: 90vh; overflow: auto; padding: 22px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 18px 65px #20201e30; }
     dialog::backdrop { background: #18181666; }
@@ -370,17 +397,22 @@
       .frame { padding-inline: 20px; }
       .workspace { grid-template-columns: 252px minmax(0, 1fr); gap: 16px; }
       .topbar { gap: 18px; }
-      .column-titles, .record, .progress-row { gap: 8px; }
+      .column-titles, .record { gap: 8px; }
+      .header-actions { gap: 6px; }
+      .health { gap: 4px; }
+      .record-row, .record-columns { gap: 15px; padding-inline: 14px; }
     }
     @media (max-width: 880px) {
-      .topbar { grid-template: "brand health" auto "metrics metrics" auto / minmax(0, 1fr) auto; gap: 17px 12px; padding-block: 16px; }
+      :root { --bar: 52px; }
+      .masthead, .sidebar { position: static; max-height: none; }
+      .topbar { grid-template: "brand health" auto "metrics metrics" auto / minmax(0, 1fr) auto; gap: 12px; padding-block: 14px; }
       .brand { grid-area: brand; }
       .header-actions { grid-area: health; }
       .overview { grid-area: metrics; }
       .overview > div:first-child { border: 0; padding-inline-start: 0; }
       .shell { padding-top: 0; }
       .workspace { grid-template: "records" auto "settings" auto / minmax(0, 1fr); gap: 18px; }
-      .jump-nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding-block: 7px; background: var(--paper); }
+      .jump-nav { position: sticky; top: 0; z-index: 8; display: flex; gap: 8px; align-items: center; padding-block: 7px; background: var(--paper); }
       .jump-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 5px 14px; color: var(--accent-dark); border: 1px solid var(--control-border); border-radius: 7px; text-decoration: none; background: var(--control-bg); font-size: 13px; }
       .jump-nav a:hover { background: var(--accent-soft); }
       #recordsArea, #managementArea { scroll-margin-top: 62px; }
@@ -390,35 +422,63 @@
     @media (max-width: 660px) {
       .frame { padding-inline: 12px; }
       .brand { gap: 9px; }
-      .mark { flex-basis: 38px; height: 38px; }
-      .mark::before { left: 6px; top: 7px; }
-      .mark::after { left: 15px; top: 11px; }
+      :root { --bar: 56px; }
+      .title h1 { font-size: 21px; }
       .overview dd { font-size: 19px; }
       .health { gap: 4px; justify-content: flex-end; }
       .health button { margin: 0; }
       button.small, .tab, .replay-option, .jump-nav a { min-height: 42px; }
-      .results { --gutter: 14px; --action-width: 53px; }
-      .results-header { padding-block: 15px; }
+      .results { --gutter: 12px; --action-width: 78px; }
+      #recordShelf { padding: 7px 0; }
+      .results-header { padding-bottom: 7px; }
+      .results-header h2 { font-size: 23px; }
+      .ledger-overview { grid-template-columns: minmax(0,1fr); }
+      .live-sheet, #pageStats { padding: 9px 12px; }
+      #progressEmpty { min-height: 26px; margin: 3px 0 0; font-size: 13px; }
+      #pageStats { border-inline-start: 0; border-top: 1px solid var(--line); }
+      #pageStats dl { margin-top: 4px; grid-template-columns: auto 1fr auto 1fr; gap: 5px 7px; }
+      #pageStats dt, #pageStats dd { font-size: 12px; }
+      #pageStats dt:nth-of-type(2) { margin-inline-start: 12px; }
+      #liveBody { max-height: min(19dvh,132px); }
+      .sheet-heading h3 { font-size: 14px; }
       .record-columns { display: none; }
-      #recordList:not([hidden]) { border-top: 1px solid var(--line); }
-      .record-row { align-items: start; gap: 7px; }
-      .record { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
-      .record .record-rate-block, .record-side { margin-inline-start: 18px; }
-      .record-rate-block { align-self: flex-start; gap: 2px; }
-      .record-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; text-align: start; }
-      .record-final { justify-content: start; }
-      .record-replay { margin-top: 10px; }
-      .progress-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-      .progress-row .record-rate-block { justify-self: start; }
-      .retention { align-items: flex-start; gap: 6px; }
+      .record-row { gap: 10px; padding-inline: 8px; }
+      .record { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 6px; }
+      .record .record-main { grid-column: 1 / -1; }
+      .record > .record-rate { min-width: 0; font-size: 12px; padding-inline-start: 18px; text-align: start; }
+      .record-final .pill { font-size: 12px; }
+      .record-model { font-size: 13px; }
+      .record-replay.small { min-height: 40px; padding-inline: 5px; }
+      .record-body { padding: 15px 8px; }
+      .record-stats { font-size: 12px; }
+      .tab { padding-inline: 9px; font-size: 12px; }
+      .content { font-size: 15px; }
       .reader-replay { align-items: flex-start; }
       .replay-options { flex-basis: 100%; }
       .reader-tools { padding: 6px 9px; }
-      .armed-replay { flex-wrap: wrap; }
+      .armed-replay { gap: 6px; }
+      .armed-replay .progress-phase::before { display: none; }
+      #cancelReplay { padding-inline: 6px; }
+      .retention { align-items: flex-start; gap: 6px; }
+      .section-head { margin-block: 14px 10px; }
+      #recordList:not([hidden]) { border-top: 1px solid var(--line); }
       #recordsArea, #managementArea { scroll-margin-top: 64px; }
     }
     @media (max-width: 480px) {
-      .topbar { grid-template: "brand" auto "health" auto "metrics" auto / minmax(0, 1fr); row-gap: 10px; }
+      .topbar { grid-template: "brand health" auto "metrics metrics" auto / minmax(0,1fr) auto; gap: 8px; }
+      .health { display: grid; grid-template-columns: 1fr; }
+      #healthDot { display: none; }
+      #healthText { text-align: center; }
+      .title p #baseUrl { display: block; font-size: 11px; }
+      #baseUrl:not(:empty)::before { content: ""; }
+      .title p { margin-top: 2px; }
+      .mark { display: none; }
+      .header-actions { gap: 9px; }
+      .overview dd { font-size: 16px; }
+    }
+    @media (max-height: 550px) {
+      #recordShelf { max-height: 38dvh; overflow: auto; padding-block: 6px; }
+      #liveBody { max-height: none; }
     }
     @media (forced-colors: active) {
       .theme-track::before { border: 1px solid ButtonText; }
@@ -464,18 +524,41 @@
     <nav class="jump-nav" aria-label="页内导航"><a href="#recordsArea">跳至记录</a><a href="#managementArea">跳至设置</a></nav>
     <main class="workspace">
       <section id="recordsArea" class="results panel" aria-labelledby="resultsTitle" tabindex="-1">
-        <div class="panel-head results-header">
-          <div><h2 id="resultsTitle">生成记录</h2><p id="resultsSummary">每页十条 · 最多保存 50 MB</p></div>
-          <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
+        <div id="recordShelf">
+          <div class="panel-head results-header">
+            <h2 id="resultsTitle">生成记录</h2>
+            <button id="resultsButton" type="button" class="small refresh-button">刷新列表</button>
+          </div>
+          <div class="ledger-overview">
+            <section class="live-sheet" aria-labelledby="progressTitle">
+              <div class="sheet-heading"><h3 id="progressTitle">正在生成</h3><span id="progressTotal" aria-live="polite"></span></div>
+              <div id="liveBody">
+                <div id="armedReplay" class="armed-replay" hidden>
+                  <span id="armedReplayModel" class="sr-only" role="status"></span>
+                  <span><span class="record-model" id="armedModel"></span><span id="armedSelection" class="subtle"></span></span>
+                  <span class="progress-phase waiting">等待回放</span>
+                  <button id="cancelReplay" type="button" class="small">取消回放</button>
+                </div>
+                <p id="progressEmpty" role="status"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg><span id="progressHint">正在获取生成状态…</span></p>
+                <div id="progressPanel" role="region" aria-labelledby="progressTitle" hidden>
+                  <div id="progressRows"></div>
+                </div>
+              </div>
+            </section>
+            <section id="pageStats" aria-labelledby="pageStatsTitle">
+              <div class="sheet-heading"><h3 id="pageStatsTitle">本页统计</h3><span class="subtle" id="pageCoverage">仅统计当前页</span></div>
+              <dl>
+                <dt>完整记录</dt><dd id="pageComplete">—</dd>
+                <dt>已知 Token</dt><dd id="pageTokens">—</dd>
+              </dl>
+            </section>
+          </div>
         </div>
-        <div id="armedReplay" class="armed-replay" hidden><span id="armedReplayModel" role="status"></span><button id="cancelReplay" type="button" class="small">取消回放</button></div>
+        <div class="section-head"><h3>已生成</h3><span id="resultsSummary">每页十条 · 最多保存 50 MB</span></div>
         <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
-        <section id="progressPanel" class="progress-panel" aria-labelledby="progressTitle" hidden>
-          <h3 id="progressTitle">进行中的请求</h3><div id="progressRows"></div>
-        </section>
         <div id="resultsEmpty" class="empty" hidden><strong>暂无生成记录</strong><span>新记录保存后会自动出现在这里。</span></div>
         <div id="recordColumns" class="record-columns" aria-hidden="true" hidden>
-          <div class="column-titles"><span>模型 / 时间</span><span>速度 / 用量</span><span>耗时 / 状态</span></div><span>操作</span>
+          <div class="column-titles"><span>模型</span><span>生成速度</span><span>状态</span></div><span>操作</span>
         </div>
         <div id="recordList" class="record-list" aria-label="已保存记录" hidden></div>
         <nav id="resultsPages" class="records-pages" aria-label="生成记录分页" hidden><button id="previousResults" type="button" class="small">上一页</button><span id="resultsPageLabel" class="subtle"></span><button id="nextResults" type="button" class="small">下一页</button></nav>
@@ -574,7 +657,7 @@
   <script>
     'use strict';
     const $ = (id) => document.getElementById(id);
-    const state = { detail: null, selectedId: null, view: 'text', rows: [], page: 1, totalPages: 1, totalRecords: 0, clearBusy: false, replayBusy: false, replayRevision: 0, regionRevision: 0, statusTimer: null, statusRequest: null, statusBusy: false, listBusy: false, automaticResults: null, recordsVersion: null, diagnosticsVersion: null, diagnosticsPage: 1, diagnosticsTotalPages: 1, diagnosticsBusy: false, automaticDiagnostics: null, importBusy: false, detailSequence: 0, accountFingerprint: null, refreshing: new Set(), regionResumeBusy: false };
+    const state = { detail: null, selectedId: null, view: 'text', rows: [], page: 1, totalPages: 1, totalRecords: 0, clearBusy: false, replayBusy: false, replayRevision: 0, waitingReplayId: null, regionRevision: 0, statusTimer: null, statusRequest: null, statusBusy: false, listBusy: false, automaticResults: null, recordsVersion: null, diagnosticsVersion: null, diagnosticsPage: 1, diagnosticsTotalPages: 1, diagnosticsBusy: false, importBusy: false, detailSequence: 0, accountFingerprint: null, refreshing: new Set(), regionResumeBusy: false };
     const viewNames = { text: '正文', thought: '原生思考', tools: '工具原生 JSON', native: '原始响应', export: '完整 JSON' };
     const statusNames = { complete: '完整', completed: '完整', success: '完成', succeeded: '完成', partial: '残片', incomplete: '未完成', failed: '失败', error: '失败', cancelled: '已取消', canceled: '已取消', running: '进行中', pending: '等待中', interrupted: '已中断' };
     const phaseNames = { candidate: '运行中', ready: '就绪', running: '运行中', starting: '启动中', stopped: '已停止', offline: '离线', generation: '普通生成与调度' };
@@ -626,12 +709,20 @@
     function node(tag, className, text) { const item = document.createElement(tag); if (className) item.className = className; if (text !== undefined) item.textContent = String(text); return item; }
     function count(value) { return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value).toLocaleString('zh-CN') : '—'; }
     function dateLabel(value) { if (value == null) return '时间未知'; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '时间未知' : parsed.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); }
-    function statusLabel(row) { return row.complete ? '完整' : (statusNames[row.status] || (row.status ? String(row.status) : '状态未知')); }
+    function statusLabel(row) {
+      if (row.complete) return '完成';
+      const key = String(row.status || '').toLowerCase();
+      if (row.httpStatus === 499 || key === 'interrupted' || key === 'disconnected') return '已断开';
+      if (key === 'truncated' || key === 'partial') return '已截断';
+      if (['archive_failed', 'archive_invalid'].includes(key)) return '归档失败';
+      return ['success', 'succeeded', 'complete', 'completed'].includes(key) ? '未完成' : statusNames[key] || '失败';
+    }
     async function api(path, options = {}) {
       const response = await fetch(path, { method: options.method || 'GET', credentials: 'same-origin', cache: 'no-store', signal: options.signal, headers: { 'X-GGW-Management': '1', 'Accept': 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }) });
       let payload;
       try { payload = await response.json(); } catch (_) { throw new Error(response.ok ? '服务返回的数据无法读取。' : '请求失败（HTTP ' + response.status + '）。'); }
       if (!response.ok || payload?.error) { const failure = new Error(payload?.error?.message || '请求失败（HTTP ' + response.status + '）。'); failure.googleError = payload?.error?.googleError || null; throw failure; }
+      options.onStatus?.(response.status);
       return payload;
     }
     // account-management:start
@@ -708,7 +799,7 @@
     async function deleteAccount(id) {
       if (accountActionBusy(id) || !confirm('删除这个账号及本地登录材料？此操作无法恢复，生成记录会保留。')) return;
       accountUi.deleting.add(id); accountUi.emails.delete(id); accountUi.pending.get(id)?.abort(); renderAccounts(accountUi.accounts);
-      try { await api('/__ggw/accounts/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} }); state.accountFingerprint = null; accountUi.accounts = accountUi.accounts.filter((account) => account.id !== id); showMessage('账号已删除，生成记录已保留。'); }
+      try { await api('/__ggw/accounts/' + encodeURIComponent(id) + '/delete', { method: 'POST', body: {} }); accountUi.revision++; state.accountFingerprint = null; accountUi.accounts = accountUi.accounts.filter((account) => account.id !== id); showMessage('账号已删除，生成记录已保留。'); }
       catch (error) { showMessage(error.message, 'error'); }
       finally { accountUi.deleting.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
     }
@@ -790,7 +881,10 @@
         if (!Array.isArray(status.accounts)) throw new Error('账号状态数据不完整。');
         if (replayRevision === state.replayRevision) renderReplayStatus(status.replay);
         if (regionRevision === state.regionRevision) renderRegionPause(status);
-        $('phase').textContent = phaseNames[String(status.phase || '').toLowerCase()] || status.phase || '状态未知';
+        const phase = String(status.phase || '').toLowerCase();
+        $('phase').textContent = phaseNames[phase] || status.phase || '状态未知';
+        $('phase').dataset.kind = ['candidate', 'running', 'ready', 'generation'].includes(phase) ? 'ok' :
+          ['stopped', 'offline'].includes(phase) ? 'error' : '';
         renderConnectionAddress(status.baseUrl);
         renderReplayPort(status.replayTavernPort, replayPortRevision);
         if (!liveProgress.online) $('activeCount').textContent = count(status.active);
@@ -805,11 +899,19 @@
         errorAt('statusError');
         $('statusTime').textContent = '状态更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
       } catch (error) { if (!document.hidden) { errorAt('statusError', error.name === 'AbortError' ? '状态读取超时，稍后自动重试。' : error.message); $('statusTime').textContent = '状态未更新'; } }
-      finally { clearTimeout(timeout); state.statusBusy = false; state.statusRequest = null; $('statusButton').disabled = false; scheduleStatus(); }
+      finally {
+        clearTimeout(timeout); state.statusBusy = false; state.statusRequest = null; $('statusButton').disabled = false;
+        if (accountRevision !== accountUi.revision && !document.hidden) void refreshStatus();
+        else scheduleStatus();
+      }
     }
     async function refreshAccount(id) {
       if (accountActionBusy(id)) return; state.refreshing.add(id); renderAccounts(accountUi.accounts);
-      try { await api('/__ggw/accounts/' + encodeURIComponent(id) + '/refresh', { method: 'POST', body: {} }); showMessage('账号信息已刷新。'); }
+      try {
+        let http;
+        await api('/__ggw/accounts/' + encodeURIComponent(id) + '/refresh', { method: 'POST', body: {}, onStatus: (s) => { http = s; } });
+        showMessage('账号信息已刷新' + (http ? ' · HTTP ' + http : '') + '。', 'success');
+      }
       catch (error) { if (error.googleError) showGoogleError(error.googleError, error.message); else showMessage(error.message, 'error'); }
       finally { state.refreshing.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
     }
@@ -827,23 +929,34 @@
       liveProgress.rows = requests;
       const saved = new Set(state.rows.map((row) => String(row.id)));
       const rows = requests.filter((request) => !saved.has(String(request.id)));
-      $('progressPanel').hidden = rows.length === 0;
+      const empty = rows.length === 0;
+      $('progressPanel').hidden = empty;
+      $('progressEmpty').hidden = !empty;
+      const label = !liveProgress.online ? '正在获取生成状态…' : '目前没有正在生成';
+      if (empty && $('progressHint').textContent !== label) $('progressHint').textContent = label;
+      const total = empty ? '' : '(' + count(rows.length) + ')';
+      if ($('progressTotal').textContent !== total) $('progressTotal').textContent = total;
       $('progressRows').replaceChildren(...rows.map((request) => {
-        const row = node('div', 'progress-row'); const name = node('div', 'record-main');
+        const row = node('article', 'progress-row card'); const name = node('div', 'record-main');
         const start = numberAtLeastZero(request.startedAt);
         const first = numberAtLeastZero(request.firstOutputMs);
         name.append(node('div', 'record-model', displayModel(request.model)));
-        name.append(node('div', 'record-meta', first === null ? '' : '首字 ' + durationLabel(first)));
-        const status = request.phase === 'saving' ? '保存中' : request.phase === 'generating' ? '生成中' : '等待首字';
+        const meta = [first === null ? '' : '首字 ' + durationLabel(first), thinkingLabel(request, false)];
+        name.append(node('div', 'record-meta', meta.filter(Boolean).join(' · ')));
+        const status = request.phase === 'saving' ? '保存中' : request.phase === 'generating' ? '正常生成中' : '等待首字';
         const time = node('span', 'record-time');
         const finished = numberAtLeastZero(request.durationMs);
         if (finished !== null) time.textContent = '耗时 ' + durationLabel(finished);
         else if (start !== null) time.dataset.progressStart = String(start);
-        const end = node('span', 'record-final');
-        const thought = thinkingLabel(request, false);
-        if (thought) end.append(node('span', 'subtle progress-thinking', thought));
-        end.append(time, node('span', 'pill progress-phase', status));
-        row.append(name, rateIndicator(request), end); return row;
+        const phase = request.phase === 'saving' ? 'saving' : request.phase === 'generating' ? 'generating' : 'waiting';
+        const stats = node('div', 'progress-stats');
+        const speed = numberAtLeastZero(request.tokensPerSecond);
+        const rate = node('span', 'record-rate' + (speed === null ? '' : ' measured'), speed === null ? '—' : speed.toFixed(1));
+        rate.title = rateIndicator(request, true).title;
+        rate.dataset.label = request.rateKind === 'average' ? '平均' : '实时';
+        const total = Number.isSafeInteger(request.totalTokens) && request.totalTokens >= 0 ? count(request.totalTokens) : '—';
+        stats.append(time, rate, node('span', 'record-total', total));
+        row.append(name, node('span', 'progress-phase ' + phase, status), stats); return row;
       }));
       updateProgressClocks();
       if (!rows.length) { clearInterval(liveProgress.clock); liveProgress.clock = null; }
@@ -891,8 +1004,28 @@
     }
     function updateReplayButton() {
       const button = $('replayDetail');
-      if (button) button.disabled = state.replayBusy || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
+      if (button) {
+        const waiting = state.selectedId != null && state.selectedId === state.waitingReplayId;
+        button.textContent = waiting ? '等待回放' : '回放选中';
+        button.dataset.phase = waiting ? 'waiting' : '';
+        button.disabled = waiting || state.replayBusy || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
+      }
       $('archiveReplay').disabled = state.replayBusy;
+    }
+    function paintReplayButtons() {
+      for (const row of state.rows.slice(0, 10)) {
+        const id = String(row.id);
+        const button = $('record-replay-' + id);
+        if (!button) continue;
+        const waiting = state.waitingReplayId === id;
+        const canReplay = row.complete && row.replayable;
+        button.textContent = waiting ? '等待回放' : '回放';
+        button.dataset.phase = waiting ? 'waiting' : '';
+        button.disabled = waiting || !canReplay || state.replayBusy;
+        button.title = waiting ? '等待同模型请求，可在顶部取消' : canReplay ? '回放整条记录' : '记录不完整或不可回放';
+        button.setAttribute('aria-label', (waiting ? '等待回放 ' : '完整回放 ') + displayModel(row.model, '此记录'));
+      }
+      updateReplayButton();
     }
     function recordReader(recordId) {
       const body = node('div', 'record-body');
@@ -902,6 +1035,7 @@
       const detail = node('div'); detail.id = 'readerDetail'; detail.hidden = true;
       const googleError = node('pre', 'result-google-error'); googleError.id = 'resultGoogleError'; googleError.hidden = true;
       const warning = node('p', 'result-warning'); warning.id = 'resultWarning'; warning.hidden = true;
+      const attempts = node('div'); attempts.id = 'resultAttempts';
       const tabs = node('div', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '查看消息内容');
       for (const view of replayKinds) {
         const tab = node('button', 'tab', viewNames[view]); tab.id = 'tab-' + view; tab.type = 'button'; tab.dataset.view = view;
@@ -911,7 +1045,7 @@
       for (const [id, label, action] of [['copyView', '复制', 'copy'], ['saveView', '保存文件', 'save']]) { const button = node('button', 'small', label); button.id = id; button.type = 'button'; button.addEventListener('click', () => outputView(action)); actions.append(button); }
       const replayRow = node('div', 'reader-replay');
       const options = node('div', 'replay-options'); options.setAttribute('role', 'group'); options.setAttribute('aria-label', '回放内容');
-      options.append(node('span', 'subtle', '回放内容'));
+      options.append(node('span', 'subtle', '自定义回放'));
       for (const kind of replayKinds) {
         const label = node('label', 'replay-option');
         const input = node('input'); input.type = 'checkbox'; input.id = 'replay-' + kind; input.disabled = true;
@@ -938,7 +1072,16 @@
         });
         files.append(button);
       }
-      detail.append(googleError, warning, tabs, tools, content, replayRow, hint, files);
+      const row = state.rows.find((item) => String(item.id) === recordId);
+      if (row) {
+        const duration = numberAtLeastZero(row.durationMs);
+        const stats = [dateLabel(row.createdAt), duration === null ? '' : '耗时 ' + durationLabel(duration),
+          '总 Token ' + count(row.totalTokens), '正文 ' + count(row.textChars) + ' 字', thinkingLabel(row, true), '工具 ' + count(row.toolCalls)];
+        const facts = node('div', 'record-stats');
+        for (const fact of stats.filter(Boolean)) facts.append(node('span', '', fact));
+        detail.append(facts);
+      }
+      detail.append(googleError, warning, attempts, tabs, tools, content, replayRow, hint, files);
       body.append(loading, error, detail); return body;
     }
     function bindViewTab(tab) {
@@ -947,12 +1090,13 @@
     }
     function numberAtLeastZero(value) { return Number.isFinite(value) && value >= 0 ? value : null; }
     function durationLabel(ms) { return (ms / 1000).toFixed(1) + ' 秒'; }
-    function rateIndicator(row) {
+    function rateIndicator(row, compact = false) {
       const speed = numberAtLeastZero(row.tokensPerSecond);
       const rate = node('span', 'record-rate' + (speed === null ? '' : ' measured'),
         speed === null ? '— Token/s' : (row.rateKind === 'average' ? '平均 ' : '') + speed.toFixed(1) + ' Token/s');
       rate.title = speed === null ? '暂无足够的上游 Token 计数或计时' : row.rateKind === 'average'
         ? '上游报告的输出和思考 Token ÷ 本次请求总耗时' : '根据上游实际回传的两次 Token 计数计算';
+      if (compact) return rate;
       const block = node('span', 'record-rate-block');
       const divider = node('span', 'record-rate-divider'); divider.setAttribute('aria-hidden', 'true');
       const total = Number.isSafeInteger(row.totalTokens) && row.totalTokens >= 0 ? count(row.totalTokens) : '—';
@@ -965,6 +1109,13 @@
       const tokens = row.thoughtTokens > 0 ? count(row.thoughtTokens) + ' Token' : '';
       if (!chars && !tokens) return '';
       return '原生思考 ' + [chars, tokens].filter(Boolean).join(' / ') + (archived && !chars ? '（未收到文本）' : '');
+    }
+    // Use only recorded outcomes, never infer the reason from elapsed time.
+    function recordTone(row) {
+      if (row.complete) return 'ok';
+      const key = String(row.status || '').toLowerCase();
+      if (row.httpStatus === 499 || ['cancelled', 'canceled', 'disconnected', 'interrupted', 'partial', 'truncated'].includes(key)) return 'warning';
+      return 'error';
     }
     function renderRows(keepReader = false) {
       const list = $('recordList');
@@ -983,24 +1134,40 @@
         const line = node('div', 'record-row'); const item = node('button', 'record'); item.type = 'button'; item.dataset.recordId = id; item.setAttribute('aria-expanded', String(id === state.selectedId));
         item.id = 'record-toggle-' + id;
         if (id === state.selectedId) item.setAttribute('aria-controls', 'record-detail-' + id);
-        const main = node('div', 'record-main'); main.append(node('div', 'record-model', displayModel(row.model)), node('div', 'record-meta', dateLabel(row.createdAt)));
-        const side = node('div', 'record-side'); const status = node('span', 'record-final');
-        const duration = numberAtLeastZero(row.durationMs);
-        if (duration !== null) status.append(node('span', 'record-time', durationLabel(duration)));
-        status.append(node('span', row.complete ? 'pill good' : 'pill warning', statusLabel(row)));
-        const metrics = ['正文 ' + count(row.textChars) + ' 字', thinkingLabel(row, true), '工具 ' + count(row.toolCalls)].filter(Boolean);
-        side.append(status, node('span', 'record-size', metrics.join(' · ')));
-        item.append(main, rateIndicator(row), side); item.addEventListener('click', () => loadDetail(String(row.id)));
-        const replay = node('button', 'small record-replay', '回放'); replay.type = 'button'; replay.disabled = !row.complete || !row.replayable; replay.setAttribute('aria-label', '完整回放 ' + displayModel(row.model, '此记录')); replay.addEventListener('click', () => armReplay(String(row.id), row.model, replay));
-        replay.id = 'record-replay-' + id; replay.title = '回放整条记录';
+        const main = node('span', 'record-main');
+        main.append(node('span', 'record-model', displayModel(row.model)));
+        const status = node('span', 'record-final');
+        const failed = recordTone(row) === 'error';
+        status.append(node('span', row.complete ? 'pill good' : failed ? 'pill warning failed' : 'pill warning', statusLabel(row)));
+        item.append(main, rateIndicator(row, true), status);
+        item.addEventListener('click', () => loadDetail(id));
+        // The row action always sends this ID alone; only the expanded reader may supply kinds.
+        const replay = node('button', 'small record-replay', '回放');
+        replay.type = 'button'; replay.id = 'record-replay-' + id;
+        replay.disabled = !row.complete || !row.replayable;
+        replay.setAttribute('aria-label', '完整回放 ' + displayModel(row.model, '此记录'));
+        replay.title = replay.disabled ? '记录不完整或不可回放' : '回放整条记录';
+        replay.addEventListener('click', () => {
+          if (replay.isConnected && !replay.disabled && !state.clearBusy) return armReplay(id, row.model, replay);
+        });
         line.append(item, replay); entry.append(line); if (id === state.selectedId) entry.append(recordReader(id));
         if (beforeHeld) list.insertBefore(entry, held); else list.append(entry);
       }
       $('resultsPages').hidden = state.totalRecords === 0; $('resultsPageLabel').textContent = '第 ' + state.page + ' / ' + state.totalPages + ' 页';
-      recordControls(); renderProgress(liveProgress.rows);
+      recordControls(); renderProgress(liveProgress.rows); paintPageSummary(); paintReplayButtons();
       if (focused?.id && !focused.isConnected && focused.matches('.record, .record-replay')) {
         $(focused.id)?.focus({ preventScroll: true });
       }
+    }
+    function paintPageSummary() {
+      const visible = state.rows.slice(0, 10);
+      const known = visible.map((row) => row.totalTokens).filter((n) => Number.isSafeInteger(n) && n >= 0);
+      const total = known.reduce((sum, n) => sum + n, 0);
+      const missing = visible.length - known.length;
+      $('pageComplete').textContent = visible.filter((row) => row.complete === true).length + ' / ' + visible.length;
+      $('pageTokens').textContent = known.length && Number.isSafeInteger(total) ? count(total) : '—';
+      $('pageCoverage').textContent = !Number.isSafeInteger(total) ? '合计超出显示范围' :
+        missing ? missing + ' 条未提供用量' : '仅统计当前页';
     }
     function recordControls() {
       const busy = state.listBusy || state.clearBusy;
@@ -1030,6 +1197,9 @@
       if (!records.length) { list.append(node('div', 'diagnostic-empty', '还没有上游诊断记录。')); $('diagnosticsPages').hidden = true; return; }
       for (const record of records) {
         const row = node('article', 'diagnostic-row'); const head = node('div', 'diagnostic-head'); const main = node('div', 'diagnostic-main');
+        const code = record.httpStatus;
+        row.dataset.kind = record.googleError || code === 0 || code >= 400 || record.operation === 'LocalPause' ? 'error' :
+          code >= 200 && code < 300 ? 'ok' : '';
         main.append(node('strong', '', (diagnosticOperationNames[record.operation] || record.operation || '上游操作') + (Number.isInteger(record.httpStatus) ? ' · HTTP ' + record.httpStatus : '')));
         main.append(node('div', 'subtle', dateLabel(record.time) + ' · ' + (record.bodyDisposition || '响应未保存')));
         const actions = node('div', 'diagnostic-actions'); const toggle = node('button', 'small', '查看详情'); toggle.type = 'button';
@@ -1043,32 +1213,82 @@
         const original = node('pre', 'diagnostic-original', record.rawResponse || googleErrorText(record));
         original.hidden = !original.textContent;
         const note = node('div', 'diagnostic-note', record.localNote || '本地处理说明未记录。'); body.append(original, note);
-        const copyOriginal = node('button', 'small quiet', record.googleError ? '复制错误字段' : '复制响应'); copyOriginal.type = 'button'; copyOriginal.disabled = !record.googleError && !['完整', '脱敏', '截短'].includes(record.bodyDisposition); copyOriginal.addEventListener('click', async () => { try { const full = await api('/__ggw/diagnostics/' + encodeURIComponent(record.id)); if (full.rawResponse) await copyText(full.rawResponse); else if (full.googleError) await copyText(JSON.stringify(full.googleError, null, 2)); } catch(error) { showMessage(error.message, 'error'); } });
-        const save = node('button', 'small quiet', '保存 JSON'); save.type = 'button'; save.addEventListener('click', async () => { try { const full = await api('/__ggw/diagnostics/' + encodeURIComponent(record.id)); saveText(String(record.id), 'diagnostic', JSON.stringify(full, null, 2)); } catch(error) { showMessage(error.message, 'error'); } });
-        toggle.addEventListener('click', async () => { body.hidden = !body.hidden; toggle.textContent = body.hidden ? '查看详情' : '收起详情'; if (!body.hidden && !body.dataset.loaded) { toggle.disabled = true; try { const full = await api('/__ggw/diagnostics/' + encodeURIComponent(record.id)); original.textContent = full.rawResponse || googleErrorText(full); original.hidden = !original.textContent; note.textContent = full.localNote || '本地处理说明未记录。'; body.dataset.loaded = 'true'; } catch(error) { note.textContent = error.message; } finally { toggle.disabled = false; } } });
+        const path = '/__ggw/diagnostics/' + encodeURIComponent(record.id);
+        const report = (message) => showMessage(message, 'error');
+        const copyOriginal = node('button', 'small quiet', record.googleError ? '复制错误字段' : '复制响应');
+        copyOriginal.type = 'button'; copyOriginal.disabled = !record.googleError && !['完整', '脱敏', '截短'].includes(record.bodyDisposition);
+        copyOriginal.addEventListener('click', () => readDiagnostic(path, (full) => {
+          if (full.rawResponse) return copyText(full.rawResponse);
+          if (full.googleError) return copyText(JSON.stringify(full.googleError, null, 2));
+        }, report));
+        const save = node('button', 'small quiet', '保存 JSON'); save.type = 'button';
+        save.addEventListener('click', () => readDiagnostic(path, (full) =>
+          saveText(String(record.id), 'diagnostic', JSON.stringify(full, null, 2)), report));
+        toggle.addEventListener('click', async () => {
+          body.hidden = !body.hidden; toggle.textContent = body.hidden ? '查看详情' : '收起详情';
+          if (body.hidden || body.dataset.loaded) return;
+          toggle.disabled = true;
+          try {
+            await readDiagnostic(path, (full) => {
+              original.textContent = full.rawResponse || googleErrorText(full); original.hidden = !original.textContent;
+              note.textContent = full.localNote || '本地处理说明未记录。'; body.dataset.loaded = 'true';
+            }, (message) => { note.textContent = message; });
+          } finally { toggle.disabled = false; }
+        });
         actions.append(copyOriginal, save, toggle); head.append(main, actions); row.append(head, body); list.append(row);
       }
       $('diagnosticsPages').hidden = state.diagnosticsTotalPages <= 1;
       $('diagnosticsPageLabel').textContent = '第 ' + state.diagnosticsPage + ' / ' + state.diagnosticsTotalPages + ' 页';
     }
+    const diagnosticReads = new Set();
+    let diagnosticListRequest = null;
     function updateDiagnosticsControls() {
-      $('diagnosticsRefresh').disabled = state.diagnosticsBusy;
-      $('previousDiagnostics').disabled = state.diagnosticsBusy || state.diagnosticsPage <= 1;
-      $('nextDiagnostics').disabled = state.diagnosticsBusy || state.diagnosticsPage >= state.diagnosticsTotalPages;
+      const busy = state.diagnosticsBusy || state.clearBusy;
+      $('diagnosticsRefresh').disabled = busy;
+      $('previousDiagnostics').disabled = busy || state.diagnosticsPage <= 1;
+      $('nextDiagnostics').disabled = busy || state.diagnosticsPage >= state.diagnosticsTotalPages;
+    }
+    function cancelDiagnostics() {
+      for (const request of diagnosticReads) request.abort();
+      diagnosticReads.clear();
+      diagnosticListRequest = null; state.diagnosticsBusy = false;
+      updateDiagnosticsControls();
+    }
+    async function readDiagnostic(path, apply, report, request = new AbortController()) {
+      if (state.clearBusy || document.hidden) return;
+      diagnosticReads.add(request);
+      const stopped = new Promise((resolve) => request.signal.addEventListener('abort', () => resolve(null), { once: true }));
+      const timeout = setTimeout(() => {
+        if (diagnosticReads.has(request)) {
+          request.abort(); report('诊断读取超时，请重试。');
+        }
+      }, 10000);
+      try {
+        const result = await Promise.race([api(path, { signal: request.signal }), stopped]);
+        if (!request.signal.aborted && !document.hidden) await apply(result);
+      } catch (error) {
+        if (!request.signal.aborted && !document.hidden) report(error.message);
+      } finally {
+        clearTimeout(timeout); diagnosticReads.delete(request);
+      }
     }
     async function refreshDiagnostics(page = state.diagnosticsPage, automatic = false) {
-      if (state.diagnosticsBusy || (automatic && (document.hidden || !$('diagnosticsPanel').open))) return;
-      const controller = new AbortController(); if (automatic) state.automaticDiagnostics = controller;
+      if (state.clearBusy || state.diagnosticsBusy || document.hidden || (automatic && !$('diagnosticsPanel').open)) return;
+      const request = new AbortController(); diagnosticListRequest = request;
       state.diagnosticsBusy = true; updateDiagnosticsControls();
       try {
-        const result = await api('/__ggw/diagnostics?page=' + encodeURIComponent(page), { signal: controller.signal });
-        if (controller.signal.aborted || (automatic && document.hidden)) return;
-        if (!Array.isArray(result.records) || !Number.isInteger(result.page) || !Number.isInteger(result.totalPages)) throw new Error('诊断列表数据不完整。');
-        state.diagnosticsPage = result.page; state.diagnosticsTotalPages = result.totalPages; state.diagnosticsVersion = result.version || null;
-        $('diagnosticsSummary').textContent = Number.isFinite(result.total) ? '· ' + result.total + ' 条' : '';
-        renderDiagnostics(result.records); errorAt('diagnosticsError');
-      } catch(error) { if (!automatic) errorAt('diagnosticsError', error.message); }
-      finally { state.diagnosticsBusy = false; if (state.automaticDiagnostics === controller) state.automaticDiagnostics = null; updateDiagnosticsControls(); }
+        await readDiagnostic('/__ggw/diagnostics?page=' + encodeURIComponent(page), (result) => {
+          if (!Array.isArray(result.records) || !Number.isInteger(result.page) || !Number.isInteger(result.totalPages)) throw new Error('诊断列表数据不完整。');
+          state.diagnosticsPage = result.page; state.diagnosticsTotalPages = result.totalPages; state.diagnosticsVersion = result.version || null;
+          $('diagnosticsSummary').textContent = Number.isFinite(result.total) ? '· ' + result.total + ' 条' : '';
+          renderDiagnostics(result.records); errorAt('diagnosticsError');
+        }, (message) => errorAt('diagnosticsError', message), request);
+      } finally {
+        // Closing, clearing or hiding may have already started a different read.
+        if (diagnosticListRequest === request) {
+          diagnosticListRequest = null; state.diagnosticsBusy = false; updateDiagnosticsControls();
+        }
+      }
     }
     async function refreshResults(page = state.page, automatic = false) {
       if (state.listBusy || state.clearBusy) return;
@@ -1091,6 +1311,7 @@
           renderRows(keepReader);
         }
         $('resultsEmpty').hidden = result.records.length !== 0;
+        if (!changed) paintPageSummary();
         state.recordsVersion = typeof result.version === 'string' ? result.version : null;
         $('resultsSummary').textContent = result.total + ' 条记录 · ' + (Math.max(0, Number(result.storageBytes) || 0) / 1_000_000).toFixed(1) + ' / 50 MB' + (result.cleared ? ' · ' + result.cleared + ' 条等待删除' : '');
         errorAt('resultsError');
@@ -1105,16 +1326,20 @@
     async function clearResults() {
       if (state.clearBusy || state.listBusy) return;
       if (!window.confirm('清空生成记录和上游诊断列表？记录将在 24 小时后自动删除；50 MB 上限可能使最旧记录提前删除。')) return;
-      cancelAutomaticResults(); state.clearBusy = true; recordControls();
+      cancelAutomaticResults(); state.clearBusy = true; recordControls(); cancelDiagnostics();
       try {
         const result = await api('/__ggw/results/clear', { method: 'POST', body: {} });
+        state.recordsVersion = null; state.diagnosticsVersion = null;
+        state.diagnosticsPage = 1; state.diagnosticsTotalPages = 1;
+        $('diagnosticsSummary').textContent = '· 0 条'; $('diagnosticsPageLabel').textContent = '';
+        renderDiagnostics([]); errorAt('diagnosticsError');
         clearRecordDetail();
         state.rows = []; state.page = 1; state.totalPages = 1; state.totalRecords = 0; renderRows();
         $('resultsSummary').textContent = '0 条记录';
         const pending = $('armedReplay').hidden ? '' : ' 待回放的记录已清空，下次同模型请求会在本地报错。也可点击「取消回放」。';
         showMessage('已清空列表，' + count(result.cleared) + ' 条记录进入删除队列。' + pending);
       } catch (error) { errorAt('resultsError', error.message); return; }
-      finally { state.clearBusy = false; recordControls(); }
+      finally { state.clearBusy = false; recordControls(); updateDiagnosticsControls(); }
       await refreshResults(1);
     }
     function renderReplayStatus(replay) {
@@ -1122,6 +1347,13 @@
       $('armedReplay').hidden = !waiting;
       const kinds = Array.isArray(replay?.kinds) ? replay.kinds.map((kind) => viewNames[kind]).filter(Boolean).join('、') : '';
       $('armedReplayModel').textContent = waiting ? '等待 ' + displayModel(replay.model) + ' 的下一次请求 · ' + (kinds || '完整回放') : '';
+      $('armedModel').textContent = waiting ? displayModel(replay.model) : '';
+      $('armedSelection').textContent = waiting ? kinds || '完整回放' : '';
+      // The public protocol only confirms a pending replay; idle is not proof of delivery.
+      const id = waiting && replay.resultId != null ? String(replay.resultId) : null;
+      if (waiting && state.waitingReplayId !== id) $('liveBody').scrollTop = 0;
+      state.waitingReplayId = id;
+      paintReplayButtons();
     }
     async function cancelReplay() {
       if (state.replayBusy) return;
@@ -1129,14 +1361,15 @@
       state.replayBusy = true; state.replayRevision++; button.disabled = true;
       try { renderReplayStatus(await api('/__ggw/replay/cancel', { method: 'POST', body: {} })); showMessage('已取消待回放。'); }
       catch (error) { showMessage(error.message, 'error'); }
-      finally { state.replayBusy = false; button.disabled = false; updateReplayButton(); }
+      finally { state.replayBusy = false; button.disabled = false; paintReplayButtons(); }
     }
     async function armReplay(id, model, button, kinds) {
       if (state.replayBusy) return; state.replayBusy = true; state.replayRevision++; button.disabled = true;
+      paintReplayButtons();
       const body = kinds ? { resultId: id, kinds } : { resultId: id };
       try { renderReplayStatus(await api('/__ggw/replay/arm', { method: 'POST', body })); showMessage('下一次 ' + displayModel(model, '相同模型') + ' 请求将领取本次回放。'); }
       catch (error) { showMessage(error.message, 'error'); }
-      finally { state.replayBusy = false; if (button.isConnected) button.disabled = false; updateReplayButton(); }
+      finally { state.replayBusy = false; if (button.isConnected) button.disabled = false; paintReplayButtons(); }
     }
     async function loadDetail(id) {
       const sequence = ++state.detailSequence;
@@ -1147,8 +1380,15 @@
         if (String(detail.id) !== id || !detail.views || !Object.prototype.hasOwnProperty.call(detail, 'native')) throw new Error('记录内容不完整，请刷新列表后重试。');
         state.detail = detail;
         const warnings = []; if (!detail.complete) warnings.push('这是未完成记录，可能只包含残片，不能完整取回。'); else if (!detail.replayable) warnings.push('这条记录暂不可取回。'); if (detail.warning && detail.warning !== detail.googleError?.message) warnings.push(String(detail.warning));
+        // A failed round and a later successful response may coexist in the same record.
         if (Array.isArray(detail.upstreamResponses)) for (const attempt of detail.upstreamResponses) {
-          if (typeof attempt.localNote === 'string' && attempt.localNote) warnings.push('上游第 ' + count(attempt.round) + ' 轮 · HTTP ' + count(attempt.httpStatus) + '：' + attempt.localNote);
+          if (typeof attempt?.localNote !== 'string' || !attempt.localNote) continue;
+          const code = Number.isInteger(attempt.httpStatus) ? attempt.httpStatus : null;
+          const note = node('p', 'result-attempt', '上游第 ' + count(attempt.round) + ' 轮 · HTTP ' + count(code) + '：' + attempt.localNote);
+          const failed = attempt.googleError || code === 0 || code >= 400;
+          note.dataset.kind = failed ? 'error' : detail.complete && code >= 200 && code < 300 ? 'ok' :
+            detail.status && recordTone(detail) === 'error' ? 'error' : 'warning';
+          $('resultAttempts').append(note);
         }
         const googleError = detail.googleError;
         const hasGoogleError = googleError && (Number.isInteger(googleError.httpStatus) || googleError.status || googleError.message || googleError.redirectTarget);
@@ -1158,6 +1398,7 @@
             + (googleError.status ? ' · ' + googleError.status : '') + (googleError.message ? '\n' + googleError.message : '')
           : '';
         $('resultGoogleError').hidden = !hasGoogleError;
+        $('resultWarning').dataset.kind = hasGoogleError ? 'error' : recordTone(detail);
         $('resultWarning').textContent = warnings.join('\n'); $('resultWarning').hidden = !warnings.length;
         const replayable = detail.complete && detail.replayable;
         let firstAvailable;
@@ -1418,7 +1659,10 @@
     $('diagnosticsRefresh').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage));
     $('previousDiagnostics').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage - 1));
     $('nextDiagnostics').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage + 1));
-    $('diagnosticsPanel').addEventListener('toggle', () => { if ($('diagnosticsPanel').open) refreshDiagnostics(state.diagnosticsPage); });
+    $('diagnosticsPanel').addEventListener('toggle', () => {
+      if ($('diagnosticsPanel').open) void refreshDiagnostics(state.diagnosticsPage);
+      else cancelDiagnostics();
+    });
     $('resumeRegionCalls').addEventListener('click', async () => {
       if (state.regionResumeBusy) return;
       state.regionRevision += 1;
@@ -1494,11 +1738,21 @@
         await refreshStatus();
       }
     });
-    function pausePageRefresh() { clearTimeout(state.statusTimer); state.statusRequest?.abort(); cancelAutomaticResults(); stopProgress(); }
-    function resumePageRefresh() { void refreshStatus(); void watchProgress(); }
+    function pausePageRefresh() {
+      clearTimeout(state.statusTimer); state.statusRequest?.abort(); cancelAutomaticResults(); cancelDiagnostics(); stopProgress();
+    }
+    function resumePageRefresh() {
+      void refreshStatus(); void watchProgress();
+      if ($('diagnosticsPanel').open) void refreshDiagnostics();
+    }
     document.addEventListener('visibilitychange', () => { if (document.hidden) pausePageRefresh(); else resumePageRefresh(); });
     window.addEventListener('pagehide', () => { pausePageRefresh(); hideMessage(); $('cookieText').value = ''; validateImportCookie(); });
     window.addEventListener('pageshow', (event) => { if (event.persisted) resumePageRefresh(); });
+    if (window.ResizeObserver) {
+      new ResizeObserver(([entry]) => {
+        document.documentElement.style.setProperty('--shelf-height', Math.ceil(entry.target.getBoundingClientRect().height) + 'px');
+      }).observe($('recordShelf'));
+    }
     function rememberPanels(panels) {
       for (const panel of panels) {
         const key = 'gggateway.panel.' + panel.id;

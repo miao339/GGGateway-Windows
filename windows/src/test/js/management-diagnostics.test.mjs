@@ -22,7 +22,7 @@ function fixture() {
   const state = { diagnosticsBusy: false, diagnosticsPage: 1, diagnosticsTotalPages: 1, diagnosticsVersion: null, automaticDiagnostics: null };
   const diagnostic = { id: 'synthetic-id', operation: 'ListModels', time: '2026-12-09T00:00:00Z', httpStatus: 403,
     bodyDisposition: '脱敏', rawResponse: null, localNote: '加载中' };
-  const context = vm.createContext({ $, state, document: { hidden: false }, AbortController, Number, String, JSON, encodeURIComponent,
+  const context = vm.createContext({ $, state, document: { hidden: false }, AbortController, setTimeout, clearTimeout, Number, String, JSON, encodeURIComponent,
     node(tag, className, text) { const item = element(tag); item.className = className; if (text !== undefined) item.textContent = String(text); return item; },
     dateLabel: (value) => value, copyText: async (value) => copied.push(value), saveText: (...args) => saved.push(args),
     showMessage() {}, errorAt(id, message = '') { $(id).textContent = message; $(id).hidden = !message; },
