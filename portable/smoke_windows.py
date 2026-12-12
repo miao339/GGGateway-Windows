@@ -73,7 +73,7 @@ def exercise(archive_path):
             ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")
             results = json.loads(read("/__ggw/results?page=1"))
             ensure(results["total"] == 0 and results["pageSize"] == 10, "Unexpected initial history")
-            ensure(results["maxStorageBytes"] == 50_000_000, "Unexpected record limit")
+            ensure(results["maxStorageBytes"] == 100_000_000, "Unexpected record limit")
             ensure((app / "data").is_dir() and not (work / "data").exists(), "Data is not local to the extracted copy")
             try:
                 read("/v1/models")
