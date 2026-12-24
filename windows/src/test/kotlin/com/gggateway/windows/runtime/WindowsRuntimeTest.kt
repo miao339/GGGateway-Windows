@@ -184,6 +184,49 @@ class WindowsRuntimeTest {
         }
     }
 
+    @Test fun migratedPortableDataUsesCurrentBundleAndKeepsPreferences(): Unit = runBlocking {
+        val root = Files.createTempDirectory("gg-portable-move-")
+        val old = root.resolve("old/bin/waa-signer.exe")
+        val home = root.resolve("新版 网关")
+        val data = home.resolve("data")
+        val runtime = WindowsRuntime(data)
+        try {
+            Files.createDirectories(old.parent)
+            Files.writeString(old, "old copy still present")
+            val initial = emptyPreferences(data, unusedPort())
+            val account = Account(id = "disabled-migration-test", enabled = false)
+            val saved = initial.copy(
+                config = initial.config.copy(signerExecutable = old.toString()),
+                gateway = initial.gateway.copy(accounts = listOf(account)),
+                visibleModels = setOf("gemini-4-hydrogen"), replayTavernPort = 8100,
+            )
+            val store = WindowsPreferencesStore(data)
+            store.save(saved)
+            // The new signer is deliberately absent. Management and replay must stay usable.
+            runtime.start(portableHome = home)
+            val expected = saved.config.copy(signerExecutable = home.resolve("bin/waa-signer.exe").toString())
+            assertEquals(expected, runtime.config)
+            assertEquals(saved.copy(config = expected), store.load())
+            assertEquals(saved.config.port, runtime.gateway.boundPort)
+            assertFalse(Files.exists(data.resolve("signer-state")))
+        } finally {
+            runtime.close()
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun portableRelocationMatchesWindowsPathsAndKeepsCustomExecutable() {
+        val home = Path.of("new").toAbsolutePath()
+        val config = WindowsRuntimeConfig(signerExecutable = """D:\old\BIN\WAA-SIGNER.EXE""")
+        val migrated = config.forPortableHome(home)
+        assertEquals(home.resolve("bin/waa-signer.exe").toString(), migrated.signerExecutable)
+        assertEquals(migrated, migrated.forPortableHome(home))
+        for (custom in listOf("helpers/waa-signer.exe", "bin/custom.exe", "otherbin/waa-signer.exe")) {
+            val manual = config.copy(signerExecutable = home.resolveSibling("external").resolve(custom).toString())
+            assertEquals(manual, manual.forPortableHome(home))
+        }
+    }
+
     @Test fun productionBindingKeepsAccountAndModelPreferencesWhenPortAndSignerMove(): Unit = runBlocking {
         val root = Files.createTempDirectory("gg-windows-runtime-binding-")
         val runtime = WindowsRuntime(root)

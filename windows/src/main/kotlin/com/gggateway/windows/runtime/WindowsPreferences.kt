@@ -22,6 +22,7 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.util.Locale
 
 internal const val WINDOWS_GATEWAY_PORT = 2_333
+private const val BUNDLED_SIGNER = "bin/waa-signer.exe"
 internal fun windowsGatewayHome(): Path = Path.of(System.getProperty("gggateway.home", ".")).toAbsolutePath().normalize()
 
 @Serializable
@@ -35,8 +36,15 @@ internal data class WindowsRuntimeConfig(
     val proxyUrl: String = "",
     /** `auto` / `direct` / `manual`；缺省时按 proxyUrl 是否为空推断，兼容旧配置。 */
     val proxyMode: String = "auto",
-    val signerExecutable: String = windowsGatewayHome().resolve("bin/waa-signer.exe").toString(),
+    val signerExecutable: String = windowsGatewayHome().resolve(BUNDLED_SIGNER).toString(),
 ) {
+    // Older packages serialized the default as an absolute path, even on a fresh install.
+    // Never run the previous copy's bundled binary, even if that directory still exists.
+    fun forPortableHome(home: Path): WindowsRuntimeConfig {
+        if (!signerExecutable.replace('\\', '/').endsWith("/$BUNDLED_SIGNER", ignoreCase = true)) return this
+        return copy(signerExecutable = home.toAbsolutePath().normalize().resolve(BUNDLED_SIGNER).toString())
+    }
+
     fun resolvedProxyMode(): ProxyMode = when (proxyMode.lowercase(Locale.ROOT)) {
         "direct" -> ProxyMode.DIRECT
         "manual" -> ProxyMode.MANUAL

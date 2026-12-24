@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -47,11 +48,16 @@ def exercise(archive_path):
         ensure(probe.returncode == 0, "Bundled signing component failed its own --check")
         ensure('"ok":true' in probe.stdout.replace(" ", ""), "Bundled signing component is not usable")
         exercise_launchers(work, app)
-    print("Both portable launch modes passed the Windows checks")
+    print("Portable fresh install, directory migration and both launch modes passed")
 
 
 def exercise_launchers(work, app):
     for open_browser in (False, True):
+        if open_browser:
+            # Upgrade into a second copy while the old signer still exists.
+            moved = work / "新版 目录" / app.name
+            shutil.copytree(app, moved)
+            app = moved
         with socket.socket() as sock:
             ensure(sock.connect_ex(("127.0.0.1", 2333)) != 0, "Port 2333 is already occupied")
         launcher_log = work / ("double-click.log" if open_browser else "no-browser.log")
@@ -80,8 +86,14 @@ def exercise_launchers(work, app):
                 time.sleep(0.3)
             else:
                 raise RuntimeError("Portable gateway did not become healthy")
+            prefs = json.loads((app / "data" / "preferences.json").read_text(encoding="utf-8"))["preferences"]
+            signer = Path(prefs["config"]["signerExecutable"])
+            ensure(signer.samefile(app / "bin" / "waa-signer.exe"), "Signer still points to a different installation")
             if open_browser:
-                continue  # The regular path has already checked the fresh install.
+                original["config"]["signerExecutable"] = str(signer)
+                ensure(original == prefs, "Migration changed settings beyond the bundled signer path")
+                continue
+            original = prefs
             page = read("/").decode("utf-8")
             ensure("GGGateway" in page and "本地管理" in page, "Wrong management page")
             ensure('id="modelsRefresh"' in page and 'id="recordFilterMenu"' in page, "Outdated model controls")

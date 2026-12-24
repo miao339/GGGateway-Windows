@@ -4,6 +4,10 @@
 
 全新安装不含任何账号、Cookie 或历史记录，启动和查看管理页均无需 Google 账号。
 
+## v0.4.1 更新
+
+修复升级或移动文件夹后仍调用旧版签名组件的问题。新版会使用当前目录随包提供的 `bin/waa-signer.exe`，保留账号、模型选择和连接设置。签名组件启动失败和请求被拒绝会分别显示中文提示。
+
 ## v0.4.0 更新
 
 - **模型跟随账号更新。** 网关每 30 分钟自动同步一次。也可以打开「选择模型」，点「从 Google 刷新」。某个账号刷新失败或返回空目录时，会保留它上次成功的结果。
@@ -24,7 +28,7 @@
 
 ### 从旧版升级
 
-先停止旧版，把新版解压到新文件夹。要保留账号、设置和记录，请在首次启动前把旧版的整个 `data` 文件夹复制到新版的 `Start.bat` 旁边。确认新版工作正常后再处理旧目录。
+先停止旧版，把新版解压到新文件夹。要保留账号、设置和记录，请在首次启动前把旧版的整个 `data` 文件夹复制到新版的 `Start.bat` 旁边。确认新版工作正常后再处理旧目录。本版将路径末尾为 `bin/waa-signer.exe` 的配置视为随包组件。若需使用外部自定义程序，请为它选择其他文件名或子目录。
 
 ## 签名组件
 
@@ -40,7 +44,7 @@
 
 在 SillyTavern 的聊天补全设置选择自定义 OpenAI 兼容接口，将地址设为 `http://127.0.0.1:2333/v1`，填入管理页「连接酒馆」显示的本地 API Key。酒馆可以使用自己的端口。
 
-在管理页展开「导入账号」，通过 Cookie 添加 Google 账号。更改网关的模型选择后，在酒馆中刷新模型列表。打开「生成记录」可以查看历史、回放任意一条完整记录，或单独复制保存正文、原生思考、工具与原始响应。可选的酒馆集成及适用版本见 [集成说明](https://github.com/miao339/GGGateway-Windows/blob/v0.4.0/integrations/sillytavern-replay/README.md)。
+在管理页展开「导入账号」，通过 Cookie 添加 Google 账号。更改网关的模型选择后，在酒馆中刷新模型列表。打开「生成记录」可以查看历史、回放任意一条完整记录，或单独复制保存正文、原生思考、工具与原始响应。可选的酒馆集成及适用版本见 [集成说明](https://github.com/miao339/GGGateway-Windows/blob/v0.4.1/integrations/sillytavern-replay/README.md)。
 
 ## 数据和网络
 
@@ -60,7 +64,7 @@ $tests = Get-ChildItem windows/src/test/js/*.test.mjs
 node --test $tests.FullName
 ```
 
-便携包从这个标签的源码和经过 SHA-256 校验的官方 Eclipse Temurin JRE 构建。发版流程会在 Windows 上解压成品，验证独立启动、初始数据和本地 API，再上传 ZIP、校验文件和运行时对应源码。使用者无需安装构建工具。详见 [发布流程](https://github.com/miao339/GGGateway-Windows/blob/v0.4.0/.github/workflows/release.yml) 和 [第三方许可](licenses/THIRD-PARTY.md)。
+便携包从这个标签的源码和经过 SHA-256 校验的官方 Eclipse Temurin JRE 构建。发版流程会在 Windows 上解压成品，验证独立启动、初始数据和本地 API，再上传 ZIP、校验文件和运行时对应源码。使用者无需安装构建工具。详见 [发布流程](https://github.com/miao339/GGGateway-Windows/blob/v0.4.1/.github/workflows/release.yml) 和 [第三方许可](licenses/THIRD-PARTY.md)。
 
 ## 遇到问题
 

@@ -180,7 +180,7 @@ internal class WindowsSignerBridge(
                 val replyId = (reply["id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
                 if (replyId != id) throw WindowsSignerProtocolException("IPC response ID mismatch")
                 val ok = (reply["ok"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
-                if (ok != true) throw WindowsSignerProtocolException("Go signer rejected proof.mint")
+                if (ok != true) throw WindowsSignerProtocolException("签名组件拒绝请求，请先检查网络和账号状态（Go signer rejected proof.mint）")
                 val proof = reply.string("proof")
                 if (reply.string("digest") != digest || !proof.startsWith("!")) {
                     throw WindowsSignerProtocolException("IPC proof or digest is invalid")

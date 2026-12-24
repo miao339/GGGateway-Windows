@@ -155,6 +155,7 @@ internal class WindowsRuntime(
         hooks: WindowsGatewayHooks? = null,
         binding: WindowsRuntimeBinding? = null,
         automaticAccountMaintenance: Boolean = false,
+        portableHome: Path? = null,
     ): Unit = lifecycle.withLock {
         if (closed) throw WindowsRuntimeException("Candidate runtime is closed")
         if (started) return@withLock
@@ -164,10 +165,14 @@ internal class WindowsRuntime(
                 preferencesStore.load()
             }
             ownedHooks = hooks
-            val config = if (binding == null) saved.config else withContext(Dispatchers.IO) {
-                val signer = binding.signer.toAbsolutePath().normalize()
-                if (!Files.isRegularFile(signer)) throw WindowsRuntimeException("GGGateway 签名器未安装。")
-                saved.config.copy(port = binding.port, signerExecutable = signer.toString())
+            val config = when {
+                binding != null -> withContext(Dispatchers.IO) {
+                    val signer = binding.signer.toAbsolutePath().normalize()
+                    if (!Files.isRegularFile(signer)) throw WindowsRuntimeException("GGGateway 签名器未安装。")
+                    saved.config.copy(port = binding.port, signerExecutable = signer.toString())
+                }
+                portableHome != null -> saved.config.forPortableHome(portableHome)
+                else -> saved.config
             }
             // Full generation output has one bounded owner: WindowsResultStore.
             val loaded = saved.copy(config = config,

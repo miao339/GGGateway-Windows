@@ -59,7 +59,10 @@ fun main(args: Array<String>) {
         val shutdown = Thread({ runBlocking { runtime.close() } }, "gggateway-candidate-shutdown")
         java.lang.Runtime.getRuntime().addShutdownHook(shutdown)
         try {
-            runtime.start(WindowsManagementHooks(runtime, root), binding, automaticAccountMaintenance = true)
+            runtime.start(
+                WindowsManagementHooks(runtime, root), binding, automaticAccountMaintenance = true,
+                portableHome = home.takeIf { mode == CandidateMode.SERVE || mode == CandidateMode.OPEN_BROWSER },
+            )
             announceGateway(runtime.config.port, mode)
             awaitCancellation()
         } finally {

@@ -1,4 +1,10 @@
-## v0.4.0 · 模型自动同步和生成记录筛选
+## v0.4.1 · 修复换目录升级后无法生成的问题
+
+- 将旧版 `data` 复制到新版后，网关会使用新版目录中随包提供的 `bin/waa-signer.exe`。即使旧版文件夹还在，也不会再调用那一份组件。
+- 签名组件启动失败和签名请求被拒绝会分别显示中文提示。请先检查组件、网络和账号状态，无需先删除账号。
+- 增加了换目录后保留原设置的自动测试，覆盖双击和无浏览器启动。
+
+## 从 v0.3.x 升级还会获得以下更新
 
 - **模型跟随账号更新。** 网关每 30 分钟自动同步一次。也可以打开「选择模型」，点「从 Google 刷新」。某个账号刷新失败或返回空目录时，会保留它上次成功的结果。
 - **新增 Helium 支持。** 内置备用列表移除了 Argon。实际可用模型以各账号返回的目录为准。保存全选后，新模型会自动加入。只勾选部分模型时，网关会保留你的选择。
@@ -16,10 +22,10 @@
 
 ## 遇到问题
 
-先看 [常见问题排查](https://github.com/miao339/GGGateway-Windows/blob/v0.4.0/docs/TROUBLESHOOTING.md)。
+先看 [常见问题排查](https://github.com/miao339/GGGateway-Windows/blob/v0.4.1/docs/TROUBLESHOOTING.md)。
 
 还是没解决就开 [issue](https://github.com/miao339/GGGateway-Windows/issues/new?template=bug_report.md)，模板会提示需要哪些信息。
 
 > **不要在 issue 里贴 `data/` 目录、Cookie、`preferences.json` 或聊天内容。**
 
-[完整使用说明](https://github.com/miao339/GGGateway-Windows/blob/v0.4.0/README.md) · [对应源码与许可](https://github.com/miao339/GGGateway-Windows/tree/v0.4.0) · [上游原项目](https://github.com/GoldenglowMeow/GGGateway)
+[完整使用说明](https://github.com/miao339/GGGateway-Windows/blob/v0.4.1/README.md) · [对应源码与许可](https://github.com/miao339/GGGateway-Windows/tree/v0.4.1) · [上游原项目](https://github.com/GoldenglowMeow/GGGateway)
