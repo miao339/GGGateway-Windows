@@ -623,6 +623,23 @@ class WindowsPlaygroundClientTest {
         }
     }
 
+    @Test fun refreshReplacesRetiredModelsAndKeepsDirectoryOnFailure(): Unit = runBlocking {
+        fixture(accounts = listOf(account("A"), account("B").copy(enabled = false))) { service ->
+            service.listModelsResponse = 200 to wireList(wireList(wire(
+                0 to value("models/gemini-helium"), 7 to wireList(value("generateContent")),
+                64 to wireList(value(1), value(52)),
+            ))).toString()
+            assertEquals(listOf(true), service.client.refreshAll())
+            assertEquals(listOf(true), service.client.refreshAll(force = false))
+            assertEquals(listOf("/GetAiStudioBenefitTier", "/ListModels"), service.metadataPaths.toList())
+            assertEquals(listOf("gemini-helium"), service.client.catalog().models.map { it.name })
+            service.listModelsResponse = 200 to "[[]]"
+            assertFalse(service.client.refresh("A"))
+            assertEquals(listOf("gemini-helium"), service.client.catalog().models.map { it.name })
+            assertTrue(service.received.isEmpty() && service.signRequests.isEmpty())
+        }
+    }
+
     @Test fun refreshExplicitlyAllowsDisabledRegisteredMaterial(): Unit = runBlocking {
         fixture(accounts = listOf(account("A").copy(enabled = false))) { service ->
             assertTrue(service.client.refresh("A", allowDisabled = true))

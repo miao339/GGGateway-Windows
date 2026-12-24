@@ -156,6 +156,8 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
                 }
                 path == "/__ggw/replay/cancel" && call.request.httpMethod == HttpMethod.Post && management ->
                     send(call, armedReplay.cancel())
+                path == "/__ggw/models/refresh" && call.request.httpMethod == HttpMethod.Post && management ->
+                    send(call, runtime.refreshModels())
                 path == "/__ggw/models" && call.request.httpMethod == HttpMethod.Get && management ->
                     send(call, runtime.modelManagement())
                 path == "/__ggw/models" && call.request.httpMethod == HttpMethod.Post && management -> {
@@ -198,8 +200,10 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
                     val pageValue = call.request.queryParameters["page"]
                     val page = pageValue?.toIntOrNull()
                     if (pageValue != null && (page == null || page < 1)) throw GatewayFailure(400, "页码须为正整数。")
+                    val models = call.request.queryParameters.getAll("model").orEmpty().toSet()
+                    if (models.any { it.isBlank() }) throw GatewayFailure(400, "筛选型号不能为空。")
                     val value = withContext(Dispatchers.IO) {
-                        if (page != null) store.page(page) else JsonArray(store.list())
+                        if (page != null || models.isNotEmpty()) store.page(page ?: 1, models) else JsonArray(store.list())
                     }
                     val measured = if (value is JsonArray) JsonArray(value.map { resultMeasurements(it.jsonObject) })
                         else JsonObject(value.jsonObject + ("records" to JsonArray(value["records"].items.map { resultMeasurements(it.jsonObject) })))

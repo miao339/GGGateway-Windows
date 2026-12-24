@@ -300,6 +300,9 @@ class LocalGateway(
             if (status.value != GatewayPhase.RUNNING) throw GatewayFailure(503, "本地服务正在启动，正在加载模型目录。")
             val catalog = upstream.catalog()
             if (method == HttpMethod.Get && path.trimEnd('/') in setOf("/v1/models", "/v1beta/models")) {
+                // A user-initiated client list reload can update a stale directory. Never poll per generation or page.
+                if (windowsHooks != null && query["pageToken"] == null && state.snapshot.regionPause == null)
+                    upstream.refreshAll(force = false)
                 val payload = try { windowsHooks?.modelList(protocol, query) ?: catalog.list(protocol, query) }
                     catch (error: IllegalArgumentException) { throw GatewayFailure(400, error.message.orEmpty()) }
                 call.json(payload)

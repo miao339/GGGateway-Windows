@@ -16,7 +16,7 @@ class WindowsLocalBalanceTest {
     private val now = Instant.parse("2026-07-17T08:01:00Z")
     private val alpha = "synthetic-local-a"
     private val beta = "synthetic-local-b"
-    private val model = "gemini-4-argon"
+    private val model = "gemini-4-neon"
     private fun call(id: String = alpha, tokens: Long = 2_500L, time: Instant = now, name: String = model) =
         InvocationRecord(accountId = id, startedAt = time.toEpochMilli(), upstreamModel = name,
             status = InvocationStatus.SUCCESS, totalTokens = tokens)
@@ -41,16 +41,30 @@ class WindowsLocalBalanceTest {
         val usage = List(50) { call() } + call(beta, 345L) + call("removed") + call(beta, 20_000_000, name = "gemini-4-carbon")
         val summary = WindowsLocalBalance.estimate(now, tiers, usage)
         assertEquals(10, summary.getValue("models").jsonArray.size)
-        val argon = row(summary)
-        assertEquals(2L, argon.number("included"))
-        assertEquals(200L, argon.number("maxRequests")); assertEquals(35_000_000L, argon.number("maxTokens"))
-        assertEquals(149L, argon.number("remainingRequests")); assertEquals(19_999_655L, argon.number("remainingTokens"))
+        val neon = row(summary)
+        assertEquals(2L, neon.number("included"))
+        assertEquals(150L, neon.number("maxRequests")); assertEquals(28_330_000L, neon.number("maxTokens"))
+        assertEquals(99L, neon.number("remainingRequests")); assertEquals(13_329_655L, neon.number("remainingTokens"))
+        val helium = row(summary, "gemini-helium")
+        assertEquals(300L, helium.number("remainingRequests"))
+        assertEquals(70_000_000L, helium.number("remainingTokens"))
+        assertFalse(summary.toString().contains("argon"))
         val carbon = row(summary, "gemini-4-carbon")
         assertEquals(1L, carbon.number("included"))
         assertEquals(0L, carbon.number("remainingRequests")); assertEquals(0L, carbon.number("remainingTokens"))
         val hydrogen = row(summary, "gemini-4-hydrogen")
         assertEquals(300L, hydrogen.number("remainingRequests")); assertEquals(70_000_000L, hydrogen.number("remainingTokens"))
         assertFalse(summary.toString().contains(alpha)); assertFalse(summary.toString().contains(beta))
+    }
+
+    @Test fun liveDirectoryRemovesAbsentModelsAndExcludesIneligibleTiers() {
+        val tiers = mapOf(alpha to AccountTier.FREE, beta to AccountTier.ULTRA)
+        val available = mapOf("gemini-helium" to tiers.keys, "gemini-3.6-flash" to setOf(beta), "gemini-future" to tiers.keys)
+        val value = WindowsLocalBalance.estimate(now, tiers, listOf(call(name = "gemini-helium")), available = available)
+        assertEquals(3, value.getValue("models").jsonArray.size)
+        assertEquals(199L, row(value, "gemini-helium").number("remainingRequests"))
+        assertEquals(150L, row(value, "gemini-3.6-flash").number("maxRequests"))
+        assertNull(row(value, "gemini-future")["maxTokens"])
     }
 
     @Test fun onlyCountedLocalCallsSpendUsageAndAttemptsDoNotDoubleCount() {
@@ -74,7 +88,7 @@ class WindowsLocalBalanceTest {
         assertEquals(1L, row(stats).number("missing"))
         assertNull(row(stats)["remainingTokens"])
         val partial = WindowsLocalBalance.estimate(now, tiers + ("third" to AccountTier.ULTRA), listOf(call(tokens = 0)))
-        assertEquals(1L, row(partial).number("included")); assertEquals(150L, row(partial).number("remainingRequests"))
+        assertEquals(1L, row(partial).number("included")); assertEquals(100L, row(partial).number("remainingRequests"))
         assertNull(row(WindowsLocalBalance.estimate(now, emptyMap(), emptyList()))["remainingRequests"])
     }
 

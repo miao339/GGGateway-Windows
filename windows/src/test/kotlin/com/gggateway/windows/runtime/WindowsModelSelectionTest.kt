@@ -42,6 +42,16 @@ class WindowsModelSelectionTest {
             assertFalse(WindowsModelSelection.isAllowedId(id))
     }
 
+    @Test fun unversionedChatModelsUseLiveCapabilitiesAndDisappearWhenRemoved() {
+        val incoming = listOf("gemini-helium", "gemini-future-preview", "gemini-robotics-er-2-preview")
+        val live = Catalog(incoming.map { CatalogEntry(CatalogModel(it, thinkingLevels = listOf("XHIGH")), setOf("a")) }, false)
+        val ids = WindowsModelSelection.knownIds(live)
+        assertEquals(setOf("gemini-helium", "gemini-future-preview", "假流式-gemini-helium", "假流式-gemini-future-preview"), ids)
+        assertEquals("XHIGH", WindowsModelSelection.resolve(live, "假流式-gemini-helium-xhigh")?.thinking)
+        assertNull(WindowsModelSelection.resolve(live, "gemini-helium-low"))
+        assertNull(WindowsModelSelection.resolve(live, "gemini-4-argon"))
+    }
+
     @Test fun selectedModelsOnlyChangeTheListAndDoNotAlterThinkingSuffixResolution() {
         fun ids(saved: Set<String>?) =
             WindowsModelSelection.list(catalog, saved, ApiProtocol.OPENAI, emptyMap())["data"].items.map { it["id"].text }

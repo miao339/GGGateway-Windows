@@ -117,6 +117,7 @@ internal class WindowsRuntime(
     private var ownedDataLock: FileLock? = null
     private var ownedScope: CoroutineScope? = null
     private var ownedMaintenance: Job? = null
+    private var modelMaintenance: Job? = null
     private var ownedNetworkHttp: OkHttpClient? = null
     private var ownedChannels: WindowsAccountSignerChannels? = null
     private var ownedClient: PlaygroundClient? = null
@@ -245,6 +246,12 @@ internal class WindowsRuntime(
             started = true
             if (automaticAccountMaintenance) {
                 accountMaintenance = accountMaintenance.copy(enabled = true)
+                modelMaintenance = scope.launch {
+                    while (isActive) {
+                        delay(30 * 60_000L)
+                        if (state.snapshot.regionPause == null) upstream.refreshAll(force = false)
+                    }
+                }
                 ownedMaintenance = scope.launch {
                     delay(5_000)
                     while (isActive) {
@@ -338,15 +345,32 @@ internal class WindowsRuntime(
 
     fun modelManagement(): JsonObject = WindowsModelSelection.describe(upstream.catalog(), preferences?.visibleModels)
 
+    suspend fun refreshModels(): JsonObject {
+        val results = upstream.refreshAll()
+        val loaded = results.count { it }
+        val message = when {
+            state.snapshot.regionPause != null -> "Google 调用已暂停，请检查上游诊断。"
+            results.isEmpty() -> "暂无可刷新的已启用账号。"
+            loaded < results.size -> "已同步 $loaded / ${results.size} 个账号。失败的账号保留原目录，请检查上游诊断。"
+            else -> "已从 Google 同步 $loaded 个账号的模型目录。"
+        }
+        return buildJsonObject {
+            modelManagement().forEach { (key, value) -> put(key, value) }
+            put("refreshMessage", message)
+            put("refreshOk", results.isNotEmpty() && loaded == results.size)
+        }
+    }
+
     val replayTavernPort: Int? get() = preferences?.replayTavernPort
 
     suspend fun saveReplayTavernPort(port: Int?) = updateManagementPreferences { it.copy(replayTavernPort = port) }
 
     suspend fun saveVisibleModels(ids: List<String>) = updateManagementPreferences { current ->
         val selected = ids.map(WindowsModelSelection::canonicalId).toSet()
-        if (selected.size != ids.size || !WindowsModelSelection.knownIds(upstream.catalog()).containsAll(selected))
-            throw GatewayFailure(400, "只能选择当前目录中的 Gemini 3.1 及后续文本基础模型。")
-        current.copy(visibleModels = selected)
+        val known = WindowsModelSelection.knownIds(upstream.catalog())
+        if (selected.size != ids.size || !known.containsAll(selected))
+            throw GatewayFailure(400, "目录可能已更新，请刷新后重新选择 Gemini 文本模型。")
+        current.copy(visibleModels = selected.takeUnless { it.isNotEmpty() && it == known })
     }
 
     private suspend fun updateManagementPreferences(change: (WindowsPreferences) -> WindowsPreferences): Unit = lifecycle.withLock {
@@ -383,7 +407,7 @@ internal class WindowsRuntime(
             val replacement = original.copy(revision = fetched.account.revision, signedIn = true,
                 email = fetched.account.email, authUser = fetched.account.authUser, tier = AccountTier.UNKNOWN,
                 verification = null, loginRequired = false, cooldowns = emptyMap(),
-                cooldownClearedAt = System.currentTimeMillis(), models = null,
+                cooldownClearedAt = System.currentTimeMillis(), models = original.models,
                 cookieSource = fetched.account.cookieSource, storedCookies = fetched.account.storedCookies)
             val prepared = WindowsBootstrappedAccount(replacement, fetched.material.copy(accountId = id,
                 revision = replacement.revision, templateHeaders = source.templateHeaders))
@@ -715,6 +739,8 @@ internal class WindowsRuntime(
     }
 
     private suspend fun closeRuntimeResources() {
+        modelMaintenance?.cancelAndJoin()
+        modelMaintenance = null
         ownedMaintenance?.cancelAndJoin()
         ownedMaintenance = null
         ownedGateway?.let { runCatching { it.stop() } }

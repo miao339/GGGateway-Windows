@@ -32,7 +32,9 @@ internal object WindowsModelSelection {
         val name = canonicalId(id).removePrefix(FAKE_PREFIX)
         if (name.any { it !in 'a'..'z' && it !in '0'..'9' && it !in "._-" }) return false
         if (Catalog.canonicalUpstreamModel(name) != name || Catalog.isExcludedAlias(name)) return false
-        val version = geminiVersion.find(name) ?: return false
+        // Upstream also ships unversioned chat names (e.g. gemini-helium).
+        val version = geminiVersion.find(name) ?: return name.startsWith("gemini-") &&
+            name.length > 7 && name[7] in 'a'..'z' && !name.startsWith("gemini-robotics-")
         val major = version.groupValues[1].toIntOrNull() ?: return false
         val minor = version.groupValues[2].ifEmpty { "0" }.toIntOrNull() ?: return false
         return major > 3 || major == 3 && minor >= 1
@@ -41,17 +43,17 @@ internal object WindowsModelSelection {
     private data class DisplayRank(val major: Int, val minor: Int, val tier: Int)
 
     private fun displayRank(name: String): DisplayRank {
-        val version = checkNotNull(geminiVersion.find(name))
+        val version = geminiVersion.find(name) ?: return DisplayRank(4, 0, 1)
         val major = version.groupValues[1].toInt()
         val minor = version.groupValues[2].toIntOrNull() ?: 0
         val variant = name.substring(version.range.last + 1)
         val tier = if (major == 4) {
             when (variant.substringBefore('-').substringBefore('.')) {
                 "hydrogen" -> 0
-                "neon" -> 1
-                "argon" -> 2
-                "carbon" -> 3
-                else -> 4
+                "neon" -> 2
+                "argon" -> 3
+                "carbon" -> 4
+                else -> 5
             }
         } else {
             when {

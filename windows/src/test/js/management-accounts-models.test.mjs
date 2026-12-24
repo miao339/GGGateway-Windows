@@ -94,6 +94,19 @@ test('a rejected account toggle leaves its current state visible', async () => {
   assert.equal(f.requests.length, 1);
   assert.doesNotMatch(f.text(), /已停用/); assert.match(f.text(), /可用/);
 });
+test('manual directory sync fetches live rows, keeps edits and removes retired options', async () => {
+  const f = fixture();
+  const row = id => ({ id, baseId: id, fakeStream: false, selected: true, available: true });
+  f.context.renderModelChoices({ models: [row('gemini-4-argon'), row('gemini-4-neon')] });
+  f.$('liveModelsNone').handlers.click();
+  f.respond(async () => ({ models: [row('gemini-4-neon'), row('gemini-helium')], refreshMessage: '同步完成', refreshOk: true }));
+  await f.$('modelsRefresh').handlers.click();
+  assert.equal(f.requests[0].path, '/__ggw/models/refresh');
+  assert.equal(f.requests[0].options.method, 'POST');
+  assert.deepEqual(f.$('liveModelsChoices').querySelectorAll().map(i => [i.value,i.checked]), [['gemini-4-neon',false],['gemini-helium',true]]);
+  assert.equal(f.$('modelsSource').textContent, '同步完成');
+});
+
 test('bulk actions only affect their own model group and save the exact API IDs', async () => {
   const f = fixture();
   const model = (baseId, fakeStream, selected) => ({ id: fakeStream ? '假流式-' + baseId : baseId, baseId, fakeStream, selected, available: true });

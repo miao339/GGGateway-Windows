@@ -102,23 +102,46 @@ internal class WindowsResultStore(
     val version: String get() = retention.version
     val versions get() = retention.versions
 
-    /** Only the selected ten records are read and verified; the list never embeds their content. */
-    fun page(requestedPage: Int = 1): JsonObject = synchronized(lock) {
+    // Published result IDs are immutable. Only cache the base model, never the request or response.
+    @Serializable private data class ModelHeader(val id: String, val upstreamModel: CatalogModel)
+    private val headerJson = Json { ignoreUnknownKeys = true }
+    private val modelIndex = mutableMapOf<String, String>()
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun archivedModel(id: String): String {
+        val dir = directory(id)
+        val file = dir.resolve("result.json").takeIf { Files.isRegularFile(it, NOFOLLOW_LINKS) }
+            ?: dir.resolve("archive-failure.json")
+        return try {
+            if (!Files.isRegularFile(file, NOFOLLOW_LINKS) || Files.size(file) > maxBytes) return "模型未知"
+            val header = Files.newInputStream(file, NOFOLLOW_LINKS).use { headerJson.decodeFromStream<ModelHeader>(it) }
+            header.upstreamModel.name.takeIf { header.id == id && it.isNotBlank() } ?: "模型未知"
+        } catch (_: Exception) { "模型未知" }
+    }
+
+    /** Count across visible history before pagination. Only verify and summarize the ten displayed records. */
+    fun page(requestedPage: Int = 1, models: Set<String> = emptySet()): JsonObject = synchronized(lock) {
         retention.snapshot {
-        val ids = resultIds()
-        val pages = maxOf(1, (ids.size + 9) / 10)
-        val page = requestedPage.coerceIn(1, pages)
-        buildJsonObject {
-            put("records", JsonArray(ids.drop((page - 1) * 10).take(10).map(::listedSummary)))
-            put("page", page); put("pageSize", 10); put("totalPages", pages); put("total", ids.size)
-            put("version", retention.version)
-            put("storageBytes", retention.usageBytes()); put("maxStorageBytes", retention.maxBytes); put("cleared", retention.clearedCount())
-        }
+            val all = resultIds()
+            modelIndex.keys.retainAll(all.toHashSet())
+            val counts = all.groupingBy { id -> modelIndex.getOrPut(id) { archivedModel(id) } }.eachCount()
+            val ids = if (models.isEmpty()) all else all.filter { modelIndex[it] in models }
+            val pages = maxOf(1, (ids.size + 9) / 10)
+            val page = requestedPage.coerceIn(1, pages)
+            buildJsonObject {
+                put("records", JsonArray(ids.drop((page - 1) * 10).take(10).map(::listedSummary)))
+                put("page", page); put("pageSize", 10); put("totalPages", pages); put("total", ids.size)
+                put("totalAll", all.size)
+                put("modelCounts", buildJsonObject { counts.toSortedMap().forEach { (name, count) -> put(name, count) } })
+                put("version", retention.version)
+                put("storageBytes", retention.usageBytes()); put("maxStorageBytes", retention.maxBytes); put("cleared", retention.clearedCount())
+            }
         }
     }
 
     fun clearAll(): JsonObject = synchronized(lock) {
         val count = retention.clearAll()
+        modelIndex.clear()
         buildJsonObject { put("cleared", count); put("deleteAfterHours", 24); put("storageBytes", retention.usageBytes()) }
     }
 

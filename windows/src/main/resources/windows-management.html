@@ -43,24 +43,22 @@
     })();
   </script>
   <style>
-    /* 纸本：界面以真实的本机状态、进度和档案为准。 */
-    :root{
-     --serif:"Noto Serif CJK SC","Source Han Serif SC","Songti SC","STSong","SimSun",Georgia,serif;
-     --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
-     --page:#faf8f1;--surface:#fdfbf5;--sidepaper:#f4f1e8;--soft:#f1eee4;
-     --ink:#282925;--muted:#67685e;--sub:#78786d;--line:#dcd9cd;--edge:#cbc8ba;--rule:#959588;
-     --accent:#954332;--tint:#f6ebe0;--green:#296857;--mint:#e9f0e8;
-     --amber:#875c1e;--sand:#f6edd9;--violet:#516686;--iris:#e6eaf0;
-     --red:#a0372b;--blush:#f6e5dc;--shadow:none;--bar:63px;
+    :root {
+      --sans: system-ui, sans-serif;
+      --page:#f6f7fb; --surface:#fff; --sidepaper:#fff; --soft:#f2f4f9;
+      --ink:#192139; --muted:#606b81; --sub:#77839a; --line:#e7eaf1; --edge:#dbe0ea; --rule:#98a3bd;
+      --accent:#5146d9; --tint:#efeeff; --green:#08785e; --mint:#e7f7ef;
+      --amber:#925400; --sand:#fff4dc; --violet:#4556b8; --iris:#eef1ff;
+      --red:#bb364f; --blush:#fff0f1; --shadow:0 2px 5px #23356705; --bar:62px;
     }
-    :root[data-theme=dark]{
-     --page:#20211f;--surface:#252622;--sidepaper:#242520;--soft:#2d2e29;
-     --ink:#eeeee4;--muted:#c0bfb2;--sub:#aaa999;--line:#42433a;--edge:#595a4f;--rule:#818072;
-     --accent:#eba08a;--tint:#382d27;--green:#8cc9b3;--mint:#253b33;
-     --amber:#e6ba76;--sand:#393326;--violet:#a0bddf;--iris:#263645;--red:#ffa190;--blush:#462f29;
+    :root[data-theme=dark] {
+      --page:#101218; --surface:#191c25; --sidepaper:#161922; --soft:#212635;
+      --ink:#ecedf6; --muted:#abb4c8; --sub:#919bb2; --line:#2a303e; --edge:#343c4f; --rule:#66718a;
+      --accent:#aca5ff; --tint:#2d2a50; --green:#64dbb7; --mint:#163731;
+      --amber:#f3c077; --sand:#402f1d; --violet:#adbeff; --iris:#28334d; --red:#ff9ba7; --blush:#42242f;
     }
     :root {
-      color-scheme: light; --side: 259px; --gutter: clamp(20px,2.7vw,46px); --radius: 5px;
+      color-scheme: light; --side: 259px; --gutter: clamp(20px,2.7vw,46px); --radius: 14px;
       --paper: var(--page); --accent-dark: var(--accent); --accent-soft: var(--tint);
       --good: var(--green); --good-bg: var(--mint); --amber-soft: var(--sand);
       --control-bg: var(--surface); --control-border: var(--edge); --hover: var(--soft);
@@ -89,12 +87,13 @@
     }
     html { scroll-padding-top: calc(var(--bar) + var(--shelf-height, 0px) + 12px); }
     *, *::before, *::after { box-sizing: border-box; }
-    body{margin:0;font:14px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums;background:var(--page);color:var(--ink);-webkit-font-smoothing:antialiased}
+    body{margin:0;font:14px/1.55 var(--sans);font-variant-numeric:tabular-nums;background:var(--page);color:var(--ink);-webkit-font-smoothing:antialiased}
     body { letter-spacing: .01em; }
     body, header, aside, button, input, .record-row, .record-body, .progress-row, dialog, summary {
       transition: background-color .22s, color .22s, border-color .22s;
     }
     button, input, textarea, select { font: inherit; }
+    pre, code { font-family: inherit; }
     button, a, summary, input, textarea, select, [tabindex] { outline-offset: 3px; }
     :focus-visible { outline: 2px solid var(--focus); }
     [hidden] { display: none !important; }
@@ -124,7 +123,7 @@
     .account .tier-pro { color: var(--tier-pro-fg); background: var(--tier-pro-bg); }
     .account .tier-ultra { color: var(--tier-ultra-fg); background: var(--tier-ultra-bg); }
 
-    h1, h2, h3 { margin: 0; font-family: var(--serif); font-weight: 700; }
+    h1, h2, h3 { margin: 0; font-family: var(--sans); font-weight: 700; }
     h1 { font-size: 32px; line-height: 1.32; letter-spacing: .065em; }
     h2 { font-size: 17px; letter-spacing: .055em; }
     .ico { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -133,9 +132,9 @@
     .topbar, .brand, .header-actions, .between, .label, .health, .modal-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .between, .topbar, .modal-head { justify-content: space-between; }
     .topbar { height: 100%; max-width: 1780px; margin: auto; padding: 0 var(--gutter) 0 25px; }
-    .brand { font: 700 24px Georgia, "Times New Roman", serif; letter-spacing: -.8px; white-space: nowrap; }
+    .brand { font: 700 21px var(--sans); letter-spacing: -.8px; white-space: nowrap; }
     .logo { color: var(--accent); width: 28px; height: 31px; }
-    .head-label { font: 13px "Segoe UI","Microsoft YaHei", sans-serif; color: var(--muted); letter-spacing: .1em; }
+    .head-label { font: 13px var(--sans); color: var(--muted); letter-spacing: .1em; }
     .vline { width: 1px; height: 19px; background: var(--line); margin: 0 6px; }
     .header-actions { gap: 13px; }
     .local-label { color: var(--accent); border: 1px solid var(--accent-border); border-radius: 2px; padding: 2px 7px; font-size: 11px; letter-spacing: .1em; }
@@ -170,9 +169,9 @@
     #phase::before, .dot { display: inline-block; width: 6px; height: 6px; background: currentColor; border-radius: 50%; content: ""; }
     #phase[data-kind=ok], .health[data-kind=ok] { color: var(--green); }
     .service:has(#statusError:not([hidden])) #phase, #phase[data-kind=error], .health[data-kind=error] { color: var(--red); }
-    #baseUrl { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; color: var(--muted); display: block; margin: 7px 0 12px; }
+    #baseUrl { font: 12px/1.5 var(--sans); overflow-wrap: anywhere; color: var(--muted); display: block; margin: 7px 0 12px; }
     .service-stats { padding: 11px 0; border-block: 1px dashed var(--edge); color: var(--muted); font-size: 12px; }
-    .service-stats b { font: 15px var(--mono); color: var(--ink); margin-inline-start: 4px; }
+    .service-stats b { font: 15px var(--sans); color: var(--ink); margin-inline-start: 4px; }
     .health { margin-top: 8px; font-size: 12px; color: var(--muted); gap: 6px; }
     .health button.small { margin-left: auto; padding: 0; color: var(--accent); font-size: 12px; min-height: 27px; }
     .service-nav { padding-inline: 3px; }
@@ -202,7 +201,7 @@
     #modelPicker { width: min(630px, calc(100% - 26px)); }
     .model-summary { padding: 2px 5px 10px 29px; }
     .model-summary .between { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    .model-summary output { color: var(--ink); font: 13px var(--mono); }
+    .model-summary output { color: var(--ink); font: 13px var(--sans); }
     #chooseModels { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12px; background: var(--page); }
     .storage { margin-top: auto; border-top: 1px solid var(--edge); padding: 14px 3px 0; display: grid; gap: 8px; }
     .storage .label { font-weight: 600; font-size: 13px; }
@@ -213,7 +212,7 @@
     #archiveBudget::-webkit-progress-value { background: var(--ink); }
     #archiveBudget::-moz-progress-bar { background: var(--ink); }
     .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px var(--gutter); }
-    .panel-head h2 { margin: 0; font-family: "Songti SC", "Source Han Serif SC", SimSun, serif; font-size: 17px; letter-spacing: -.02em; }
+    .panel-head h2 { margin: 0; font-family: var(--sans); font-size: 17px; letter-spacing: -.02em; }
     .panel-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
     .panel-body { padding: 0 17px 17px; min-width: 0; }
     .inline-error { margin: 10px 16px; color: var(--red); font-size: 13px; overflow-wrap: anywhere; }
@@ -238,12 +237,12 @@
     input, textarea { min-width: 0; width: 100%; border-radius: 4px; padding: 8px 10px; border: 1px solid var(--control-border); color: var(--ink); background: var(--surface); }
     input::placeholder, textarea::placeholder { color: var(--muted); }
     input[type=checkbox] { width: 17px; height: 17px; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
-    textarea { min-height: 106px; font: 13px/1.55 var(--mono); resize: vertical; }
+    textarea { min-height: 106px; font: 13px/1.55 var(--sans); resize: vertical; }
     .form-field { display: grid; gap: 5px; margin-bottom: 12px; }
     .form-row { display: grid; grid-template-columns: minmax(0, 1fr) 78px; gap: 9px; }
     .connection-lines { display: grid; gap: 9px; }
     .connection-lines p { margin: 0; }
-    .connection-lines code { display: block; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; color: var(--ink); background: var(--soft); font: 12px/1.6 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+    .connection-lines code { display: block; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; color: var(--ink); background: var(--soft); font: 12px/1.6 var(--sans); overflow-wrap: anywhere; white-space: pre-wrap; }
     .model-groups { display: grid; gap: 12px; margin: 13px 0; }
     .model-group { min-width: 0; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
     .model-group-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 10px 0; background: var(--soft); }
@@ -260,7 +259,7 @@
     .results { --action-width: 100px; }
     #recordShelf {
       position: sticky; top: var(--bar); z-index: 3; isolation: isolate; padding: 18px 0 10px;
-      background: var(--page); box-shadow: 0 1px var(--line);
+      background: var(--page);
     }
     .results-header { padding-bottom: 14px; }
     .results-header h1 { font-size: 28px; }
@@ -270,15 +269,15 @@
     .results-header .label { color: var(--muted); gap: 0; }
     .results-header .small { padding-inline: 7px; }
     .section-head { padding: 18px 0 12px; }
-    .section-head .number { font: 13px var(--mono); color: var(--muted); }
+    .section-head .number { font: 13px var(--sans); color: var(--muted); }
     .section-head .number::before { content: "("; }
     .section-head .number::after { content: ")"; }
     .archive-head { padding: 19px 0 15px; }
-    .overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: var(--sidepaper); }
+    .overview { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); background: transparent; gap: 16px; }
     .live-sheet, #showBalance { min-width: 0; padding: 15px clamp(17px,1.8vw,30px); }
     .sheet-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-    .sheet-heading h2, .sheet-title { font: 700 16px/1.5 var(--serif); letter-spacing: .045em; }
-    #progressTotal { color: var(--muted); font: 13px var(--mono); }
+    .sheet-heading h2, .sheet-title { font: 700 16px/1.5 var(--sans); letter-spacing: .045em; }
+    #progressTotal { color: var(--muted); font: 13px var(--sans); }
     .live-sheet { display: flex; flex-direction: column; }
     #progressEmpty { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 69px; margin: 4px 0; color: var(--muted); }
     #progressEmpty .ico { color: var(--sub); width: 20px; height: 20px; }
@@ -294,7 +293,7 @@
     .progress-phase.saving { color: var(--violet); }
     .progress-row .record-meta:empty { display: none; }
     .progress-stats { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
-    .progress-stats > span { font: 12px/1.6 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+    .progress-stats > span { font: 12px/1.6 var(--sans); color: var(--muted); overflow-wrap: anywhere; }
     .progress-stats .record-rate.measured { color: var(--ink); }
     .progress-stats .record-time:empty::after { content: "—"; }
     .progress-stats .record-rate::before { content: attr(data-label) " "; }
@@ -335,7 +334,7 @@
     :root[data-theme=dark] .record-entry:has(.record[aria-expanded=true]) { --accent-soft: #353634; }
     .record-row:has(.record[aria-expanded=true]) { background: var(--accent-soft); box-shadow: inset 2px 0 var(--sub); }
     .record-row:hover { background-color: var(--hover); }
-    .record { width: 100%; min-width: 0; min-height: 70px; border: 0; border-radius: 0; text-align: start; background: transparent; padding: 16px 0; line-height: 1.5; }
+    .record { width: 100%; min-width: 0; min-height: 70px; border: 0; border-radius: 0; text-align: start; background: transparent; padding: 11px 0; line-height: 1.5; }
     .record:hover:not(:disabled) { background: transparent; }
     .record-main { position: relative; min-width: 0; }
     .record .record-main { padding-inline-start: 18px; }
@@ -344,12 +343,15 @@
     .record-model { font-weight: 600; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
     .record-meta, .record-time, .record-total, .record-rate { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
     .record-meta { margin-top: 3px; }
-    .record > .record-rate { text-align: center; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
-    .record > .record-rate.measured { color: var(--ink); }
+    .record-rate-block { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; overflow-wrap: anywhere; }
+    .record-rate-block .record-rate { font: 13px/1.45 var(--sans); }
+    .record-rate-block .record-rate.measured { color: var(--ink); }
+    .record-rate-divider { width: min(108px, 100%); height: 1px; background: var(--edge); }
+    .record-rate-block .record-time { font-size: 12px; line-height: 1.35; }
     .record-final { display: flex; justify-content: flex-end; }
     .record-final .pill { padding: 0; background: transparent; font-weight: 450; display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
     .record-final .pill.good::before { content: ""; border: solid currentColor; border-width: 0 1px 1px 0; width: 6px; height: 11px; transform: translateY(-1px) rotate(45deg); }
-    .record-final .pill.warning::before { content: "!"; width: 13px; flex: 0 0 13px; height: 13px; border-radius: 50%; text-align: center; font: 10px/12px var(--mono); border: 1px solid currentColor; }
+    .record-final .pill.warning::before { content: "!"; width: 13px; flex: 0 0 13px; height: 13px; border-radius: 50%; text-align: center; font: 10px/12px var(--sans); border: 1px solid currentColor; }
     .record-stats { font-size: 13px; color: var(--muted); margin: 0 0 15px; line-height: 1.9; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .record-stats > span { display: inline-block; margin-inline-end: 1.4em; }
     .record-stats > span:last-child { margin-inline-end: 0; }
@@ -399,8 +401,8 @@
     .tab[aria-selected=true] { color: var(--ink); background: var(--accent-soft); font-weight: 650; box-shadow: inset 0 -2px var(--ink); }
     .tab:focus-visible { outline-offset: -4px; }
     .reader-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; border-inline: 1px solid var(--line); background: var(--soft); }
-    .content { margin: 0; padding: 21px clamp(14px, 2vw, 32px); min-height: 140px; max-height: min(54vh, 530px); overflow: auto; border: 1px solid var(--line); border-radius: 0 0 4px 4px; background: var(--surface); font: 16px/1.9 var(--serif); tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .content.json { font: 13px/1.7 var(--mono); }
+    .content { margin: 0; padding: 21px clamp(14px, 2vw, 32px); min-height: 140px; max-height: min(54vh, 530px); overflow: auto; border: 1px solid var(--line); border-radius: 0 0 4px 4px; background: var(--surface); font: 16px/1.9 var(--sans); tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .content.json { font: 13px/1.7 var(--sans); }
     .result-google-error, .result-warning, .result-attempt, .diagnostic-note { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 12px; padding: 11px 15px; border-radius: 5px; font-size: 13px; }
     #resultAttempts:not(:empty) { margin-bottom: 18px; }
     #resultWarning[data-kind=error], .diagnostic-row[data-kind=error] .diagnostic-note,
@@ -416,7 +418,7 @@
     .diagnostic-main, .diagnostic-note { overflow-wrap: anywhere; }
     .diagnostic-actions { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
     .diagnostic-body { margin-top: 8px; }
-    .diagnostic-original, .region-notice pre { max-height: 250px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 6px; background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); font: 12px/1.55 var(--mono); }
+    .diagnostic-original, .region-notice pre { max-height: 250px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border-radius: 6px; background: var(--red-bg); color: var(--red); border: 1px solid var(--red-border); font: 12px/1.55 var(--sans); }
     .diagnostic-row[data-kind=ok] strong { color: var(--green); }
     .diagnostic-row[data-kind=error] strong { color: var(--red); }
     .diagnostic-row:not([data-kind=error]) .diagnostic-original { background: var(--soft); color: var(--ink); border-color: var(--line); }
@@ -445,7 +447,7 @@
     .modal-head form { margin: 0; }
     .modal-head h2 { margin: 0; }
     #modelPicker .model-groups { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    #modelPicker .model-choices { max-height: min(42vh,360px); }
+    #modelPicker .model-choices { max-height: min(46vh,420px); scrollbar-width:thin; }
     #appearanceDialog { width: min(360px,calc(100% - 26px)); }
     .skip-link:not(:focus) { position: absolute; clip-path: inset(50%); }
     .skip-link:focus { position: fixed; z-index: 33; top: 8px; left: 10px; background: var(--ink); color: var(--page); padding: 6px 12px; }
@@ -492,10 +494,10 @@
       .record-row { gap: 12px; }
       .record { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 6px; }
       .record .record-main { grid-column: 1 / -1; }
-      .record > .record-rate { text-align: start; padding-inline-start: 18px; font-size: 12px; }
+      .record-rate-block { justify-items: start; text-align: start; padding-inline-start: 18px; gap: 3px; }
+      .record-rate-block .record-rate { font-size: 12px; }
       .record-replay.small { padding-inline: 5px; min-height: 40px; }
       .record-final .pill { font-size: 12px; }
-      .record > .record-rate { min-width: 0; }
       .record-model { font-size: 13px; }
       .record-body { padding: 16px 9px; }
       .record-stats { font-size: 12px; }
@@ -530,16 +532,16 @@
       .header-actions { gap: 2px; }
       .progress-stats { gap: 2px 8px; }
     }
-    .ledger-actions { gap: 11px; }
+    .results-header .ledger-actions { gap: 8px; }
     #balanceBack { display: inline-flex; align-items: center; gap: 5px; }
     #balancePage .summary { margin-top: 21px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 5px 20px; }
     #balancePage .summary h2 { font-size: 17px; }
-    #balancePage .summary .subtle { font-family: var(--mono); }
+    #balancePage .summary .subtle { font-family: var(--sans); }
     .balance-note { font-size: 13px; color: var(--muted); margin: 5px 0 18px; }
     .balance-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,.65fr) minmax(218px,1fr); gap: 20px 5%; padding: 14px 12px; border-bottom: 1px solid var(--line); align-items: center; }
     .balance-columns { font-size: 12px; color: var(--muted); padding-block: 9px; border-block: 1px solid var(--edge); }
-    #balanceRows h3 { font: 600 14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; overflow-wrap: anywhere; }
-    .balance-value { font: 13px/1.5 var(--mono); color: var(--muted); }
+    #balanceRows h3 { font: 600 14px/1.5 var(--sans); overflow-wrap: anywhere; }
+    .balance-value { font: 13px/1.5 var(--sans); color: var(--muted); }
     .balance-value b { color: var(--ink); font-size: 15px; font-weight: 500; }
     .balance-value .limited { color: var(--red); }
     .balance-value .subtle { display: none; }
@@ -548,7 +550,7 @@
     .balance-rule i.limited { background: var(--accent); }
     .balance-unknown { color: var(--amber); }
     #balancePage footer { margin: 16px 0; color: var(--muted); font-size: 12px; }
-    #balanceCount { font-family: var(--mono); }
+    #balanceCount { font-family: var(--sans); }
     @media (max-width: 720px) {
       .balance-grid { grid-template-columns: 1fr 1.4fr; gap: 8px 15px; padding-inline: 3px; }
       .balance-columns { display: none; }
@@ -567,6 +569,110 @@
       .balance-grid { grid-template-columns: 1fr 1.55fr; gap: 8px; }
       .balance-value b, .balance-value .subtle { display: block; }
     }
+    .masthead, .sidebar { border-color:var(--line); }
+    .logo { color:#6055e8; width:31px; height:31px; }
+    .local-label { color:var(--muted); padding:0; font-size:13px; border:none; }
+    h1, h2, h3, .sheet-heading h2, .sheet-title { letter-spacing:0; font-weight:600; }
+    .results-header h1 { letter-spacing:-.035em; font-size:25px; font-weight:650; }
+    .theme-track { background:var(--soft); border:none; border-radius:10px; }
+    .theme-track::before { background:var(--surface); border-radius:8px; box-shadow:0 1px 4px #12193220; }
+    button:not(.record,.tab,.theme-switch), input, textarea, select { border-radius:8px; }
+    button.primary { background:#574bd9; color:white; border-color:transparent; }
+    button.primary:hover:not(:disabled) { background:#4438be; border-color:transparent; }
+    .sidebar { gap:22px; padding:23px 16px; }
+    .service { padding:0 10px 15px; border-color:var(--line); }
+    .service-stats { border:0; background:var(--soft); padding:10px 12px; border-radius:9px; }
+    .service-stats b { font:600 15px var(--sans); }
+    #phase[data-kind=ok] { background:var(--mint); padding:3px 9px; border-radius:20px; }
+    .sidebar summary { border-radius:8px; padding-inline-start:9px; min-height:42px; }
+    .sidebar details[open] > summary { background:var(--tint); color:var(--accent); margin-bottom:9px; }
+    .sidebar details[open] > summary .ico { color:inherit; }
+    .sidebar .service-nav h2 { color:var(--muted); font-weight:500; font-size:12px; margin-left:9px; }
+    .model-summary { padding:3px 10px 12px; }
+    #chooseModels { background:var(--surface); }
+    #refreshRecordsControl, #balanceRefresh { background:var(--surface); border:1px solid var(--edge); border-radius:9px; padding-inline:10px 3px; }
+    #balanceRefresh { padding-inline:12px; }
+    #refreshRecordsControl:hover { border-color:var(--rule); }
+    .live-sheet, button#showBalance { border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); box-shadow:var(--shadow); }
+    #showBalance:hover { border-color:var(--accent-border); background:var(--surface); }
+    .sheet-heading h2, .sheet-title { font-size:15px; }
+    #progressTitle, .sheet-title { display:inline-flex; align-items:center; gap:8px; }
+    #progressTitle svg, .sheet-title svg { color:var(--accent); width:19px; height:19px; }
+    .archive-head { padding:10px 3px; flex-wrap:wrap; gap:6px 12px; }
+    .archive-head .label { max-width:100%; }
+    .archive-head h2, #recordCount { flex:none; }
+    #recordFilterButton {
+      display:inline-flex; align-items:center; gap:6px; min-width:0; min-height:30px; padding:4px 9px;
+      font-size:12px; font-weight:500; color:var(--muted); background:var(--surface); border-color:var(--edge);
+    }
+    #recordFilterButton .ico { width:14px; height:14px; }
+    #recordFilterButton:hover, #recordFilterButton[data-filtered=true] {
+      background:var(--tint); border-color:var(--accent-border); color:var(--accent);
+    }
+    #recordFilterText { max-width:clamp(120px,26vw,280px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #recordFilterMenu {
+      position:fixed; margin:0; inset:auto; padding:5px; width:min(294px,calc(100vw - 24px)); max-height:50dvh;
+      border:1px solid var(--edge); border-radius:12px; background:var(--surface); color:var(--ink);
+      box-shadow:0 8px 32px #10193524; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+    }
+    .record-filter-item {
+      display:grid; grid-template-columns:16px minmax(0,1fr) auto; align-items:center; gap:10px;
+      min-height:38px; padding:7px 10px; font-size:13px; border-radius:7px; overflow-wrap:anywhere; cursor:pointer;
+    }
+    .record-filter-item input { margin:0; width:15px; height:15px; accent-color:var(--accent); cursor:pointer; }
+    .record-filter-item:hover { background:var(--soft); }
+    .record-filter-item:has(:checked) { color:var(--accent); background:var(--tint); }
+    .record-filter-item:first-child { font-weight:600; }
+    .record-filter-item + .record-filter-item { margin-top:2px; }
+    .record-filter-item small { color:var(--muted); font-size:12px; }
+    @media (max-width:540px) {
+      #recordFilterText { max-width:none; }
+      .record-filter-item { min-height:42px; }
+    }
+    .section-head .number { font:500 12px var(--sans); background:var(--line); padding:1px 8px; border-radius:12px; }
+    .section-head .number::before,.section-head .number::after { content:none; }
+    .record-columns,.balance-columns { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius) var(--radius) 0 0; }
+    #recordList, #balanceRows { background:var(--surface); border:1px solid var(--line); border-top:0; border-radius:0 0 var(--radius) var(--radius); box-shadow:var(--shadow); }
+    .record-entry:last-child .record-row { border-radius:0 0 var(--radius) var(--radius); }
+    .record-row:hover { background:color-mix(in srgb,var(--tint) 38%,var(--surface)); }
+    .record-model { font-weight:550; }
+    .record-final .pill { font-size:12px; font-weight:500; }
+    .record-replay.small { min-height:32px; border-color:transparent; background:var(--soft); color:var(--muted); font-size:12px; }
+    .record-replay.small:enabled:hover { background:var(--tint); color:var(--accent); }
+    .records-pages { border:0; }
+    #resultsEmpty { border:1px solid var(--line); background:var(--surface); border-radius:var(--radius); }
+    #balanceRows article:last-child { border-bottom:none; }
+    .balance-rule, .balance-rule i { height:5px; border-radius:5px; }
+    .balance-rule i.limited { background:var(--red); }
+    .balance-value b { font:600 15px var(--sans); }
+    dialog::backdrop { background:#0e12264d; backdrop-filter:blur(4px); }
+    #modelPicker { width:min(730px,calc(100% - 28px)); padding:24px; }
+    .model-group { border-radius:11px; }
+    .model-group-head { padding:12px 13px 0; }
+    .model-group-actions { padding-inline:4px; }
+    .model-group-actions button { font-size:12px; color:var(--accent); }
+    .model-choice { padding:8px 13px; gap:10px; }
+    .model-choice:hover { background:var(--soft); }
+    .model-choice input { accent-color:var(--accent); height:16px; width:16px; flex-shrink:0; margin:2px 0; }
+    .model-choice strong { font-size:13px; font-weight:500; }
+    #modelsSource { margin:5px 0 10px; }
+    #modelsSource[data-kind=ok] { color:var(--green); }
+    #modelsSource[data-kind=warning] { color:var(--amber); }
+    #modelsRefresh { color:var(--accent); background:var(--tint); border-color:transparent; }
+    #modelsSave { min-height:42px; }
+    @media (min-width:721px) {
+      .balance-grid { padding:16px 22px; }
+      .balance-columns { padding-block:12px; }
+      .results { --action-width:76px; }
+    }
+    @media (max-width:720px) {
+      .overview { gap:8px; }
+      #recordList, #balanceRows { border:1px solid var(--line); border-radius:12px; }
+      .balance-grid { padding-inline:13px; }
+      #modelPicker { padding:16px; }
+      .record-replay.small { min-height:40px; }
+      .results-header h1 { font-size:21px; }
+    }
     @media (forced-colors: active) {
       .theme-track::before { border: 1px solid ButtonText; }
     }
@@ -581,7 +687,7 @@
     <div class="topbar">
       <div class="brand">
         <button type="button" id="openSidebar" class="icon" aria-controls="managementArea" aria-expanded="false" aria-label="打开服务管理"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
-        <svg class="logo" viewBox="0 0 29 33" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 2.5H25.5V30.5H5Z"/><path d="M9.5 2.5V30.5M2 8H7M2 16.5H7M2 25H7M13 9H22M13 13H22M13 17H19" stroke-width="1.5"/></svg>GGGateway<span class="vline" aria-hidden="true"></span><span class="head-label">管理台</span>
+        <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect width="32" height="32" rx="10" fill="currentColor"/><path d="M7 12l9-5 9 5-9 5z" fill="#fff"/><path d="M7 16.5l9 5 9-5M7 21l9 5 9-5" stroke="#fff" stroke-opacity=".85" stroke-width="2" stroke-linejoin="round"/></svg>GGGateway<span class="vline" aria-hidden="true"></span><span class="head-label">管理台</span>
       </div>
       <div class="header-actions">
         <span class="local-label">本地管理</span><span class="vline" aria-hidden="true"></span>
@@ -696,7 +802,7 @@
         </div>
         <div class="overview" id="overviewPanel">
           <section class="live-sheet" aria-labelledby="progressTitle">
-            <div class="sheet-heading"><h2 id="progressTitle">正在生成</h2><span id="progressTotal" aria-live="polite"></span></div>
+            <div class="sheet-heading"><h2 id="progressTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>正在生成</h2><span id="progressTotal" aria-live="polite"></span></div>
             <div id="liveBody">
               <div id="armedReplay" class="armed-replay" hidden>
                 <span id="armedReplayModel" class="sr-only" role="status"></span>
@@ -712,7 +818,7 @@
             </div>
           </section>
           <button id="showBalance" type="button" aria-controls="balancePage" aria-expanded="false">
-            <span class="sheet-heading"><span class="sheet-title">模型余额</span><span class="preview-order" id="previewOrder" hidden>余量较少优先</span><span class="preview-link">查看余额<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></span>
+            <span class="sheet-heading"><span class="sheet-title"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17a9 9 0 1 1 18 0M12 14l5-5M3 20h18"/><circle cx="12" cy="14" r="1.5"/></svg>模型余额</span><span class="preview-order" id="previewOrder" hidden>余量较少优先</span><span class="preview-link">查看余额<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></span></span>
             <span id="previewRows">正在读取本机统计…</span>
             <span class="preview-foot">本机估算 · 北京时间 16:00 重置<span id="previewNote"></span></span>
           </button>
@@ -730,16 +836,24 @@
           <span>模型 / 计入账号</span><span>剩余次数 / 日上限</span><span>剩余 Token / 日上限</span>
         </div>
         <div id="balanceRows"></div>
-        <footer>按当前本机账号的套餐分别计算，再按模型汇总。每个账号的次数或 Token 任一用尽，该模型在此账号上的可用余额即为零。仅供参考，不代表上游实时余额。</footer>
+        <footer>按启用账号的模型目录和套餐汇总。Neon 的 Ultra 日上限按约 1333 万 Token 估算。每个账号的次数或 Token 任一用尽，该模型在此账号上的可用余额即为零。仅供参考，不代表上游实时余额。</footer>
       </section>
       <div id="recordsPage">
       <span id="resultsSummary" class="sr-only">每页十条 · 最多保存 100 MB</span>
         <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
       <div class="between section-head archive-head">
-        <div class="label"><h2>已生成</h2><span class="number" id="recordCount">—</span></div>
+        <div class="label">
+          <h2>已生成</h2><span class="number" id="recordCount" aria-live="polite">—</span>
+          <button type="button" id="recordFilterButton" popovertarget="recordFilterMenu" disabled>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8Z"/></svg>
+            <span id="recordFilterText">全部模型</span>
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div id="recordFilterMenu" popover="auto" role="group" aria-label="按模型筛选生成记录"></div>
+        </div>
         <span class="subtle" id="statusTime">状态尚未更新</span>
       </div>
-        <div id="resultsEmpty" class="empty" hidden><strong>暂无生成记录</strong><span>新记录保存后会自动出现在这里。</span></div>
+        <div id="resultsEmpty" class="empty" hidden><strong id="resultsEmptyTitle">暂无生成记录</strong><span id="resultsEmptyHint">新记录保存后会自动出现在这里。</span></div>
         <div id="recordColumns" class="record-columns" aria-hidden="true" hidden>
           <div class="column-titles"><span>模型</span><span>生成速度</span><span>状态</span></div><span>操作</span>
         </div>
@@ -754,10 +868,9 @@
   </dialog>
   <dialog id="modelPicker" aria-labelledby="pickerTitle">
     <div class="modal-head"><h2 id="pickerTitle">选择模型</h2><form method="dialog"><button class="icon" type="submit" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></form></div>
-          <p id="modelSummary" class="subtle">展开后读取模型目录</p>
-          <p class="subtle">假流式等完整生成后再送出，直连流式随收到的内容逐段送出。选择后保存，再到酒馆刷新模型列表。</p>
-          <button id="modelsRefresh" type="button" class="small">刷新目录</button>
-          <p id="modelsSource" class="subtle" hidden></p><p id="modelsError" class="inline-error" role="alert" hidden></p>
+          <div class="between model-tools"><span id="modelSummary" class="subtle">正在读取模型目录…</span>
+            <button id="modelsRefresh" type="button" class="small">从 Google 刷新</button></div>
+          <p id="modelsSource" role="status" class="subtle" hidden></p><p id="modelsError" class="inline-error" role="alert" hidden></p>
           <div class="model-groups">
             <section class="model-group" aria-labelledby="fakeModelsTitle">
               <div class="model-group-head"><h3 id="fakeModelsTitle">假流式</h3><span id="fakeModelsCount" class="pill" aria-live="polite">—</span></div>
@@ -770,6 +883,7 @@
               <div id="liveModelsChoices" class="model-choices"></div>
             </section>
           </div>
+          <p class="subtle">假流式等生成完成后一次发出，直连流式逐段发送。两组都全选时，新模型会自动加入酒馆列表。</p>
           <button id="modelsSave" type="button" class="primary full" disabled>保存模型选择</button>
   </dialog>
   <div id="feedbackAnnouncement" class="sr-only" role="status" aria-atomic="true"></div>
@@ -981,12 +1095,28 @@
       }
       for (const group of modelGroups) if (!modelInputs(group).length)
         $(group + 'Choices').append(node('p', 'subtle model-empty', '暂无模型'));
-      modelUi.loaded = true; $('modelsSource').hidden = !payload.usesDefaults; $('modelsSource').textContent = payload.usesDefaults ? '尚未加载账号模型目录，当前为 GG 内置目录；可用资格以账号刷新结果为准。' : ''; updateModelSummary(); modelControls();
+      modelUi.loaded = true;
+      const source = $('modelsSource');
+      source.hidden = false;
+      source.textContent = [payload.refreshMessage, payload.usesDefaults ? '尚无账号目录，暂用内置列表。' : !payload.refreshMessage ? '每 30 分钟自动同步 Google 模型目录' : ''].filter(Boolean).join(' ');
+      source.dataset.kind = payload.refreshOk === false ? 'warning' : payload.refreshOk ? 'ok' : '';
+      updateModelSummary(); modelControls();
     }
-    async function refreshModels() {
+    async function refreshModels(sync = false) {
       if (modelUi.busy || modelUi.saving) return; modelUi.busy = true; modelControls(); errorAt('modelsError');
-      try { renderModelChoices(await api('/__ggw/models')); } catch (error) { errorAt('modelsError', error.message); }
-      finally { modelUi.busy = false; modelControls(); }
+      const button = $('modelsRefresh');
+      if (sync) button.textContent = '同步中…';
+      try {
+        const payload = sync ? await api('/__ggw/models/refresh', { method: 'POST' }) : await api('/__ggw/models');
+        // Preserve pending edits to existing choices during a refresh.
+        if (sync && Array.isArray(payload.models)) {
+          const previous = new Map(modelGroups.flatMap(modelInputs).map(input => [input.value, input.checked]));
+          for (const model of payload.models) if (previous.has(model.id)) model.selected = previous.get(model.id);
+        }
+        renderModelChoices(payload);
+        if (sync) state.balanceChanged?.();
+      } catch (error) { errorAt('modelsError', error.message); }
+      finally { button.textContent = '从 Google 刷新'; modelUi.busy = false; modelControls(); }
     }
     async function saveModels() {
       if (modelUi.busy || modelUi.saving || !modelUi.loaded) return;
@@ -999,8 +1129,8 @@
       }
       catch (error) { errorAt('modelsError', error.message); } finally { modelUi.saving = false; modelControls(); }
     }
-    $('modelsPanel').addEventListener('toggle', () => { if ($('modelsPanel').open && !modelUi.loaded) refreshModels(); });
-    $('modelsRefresh').addEventListener('click', refreshModels); $('modelsSave').addEventListener('click', saveModels);
+    $('modelsPanel').addEventListener('toggle', () => { if ($('modelsPanel').open) refreshModels(); });
+    $('modelsRefresh').addEventListener('click', () => refreshModels(true)); $('modelsSave').addEventListener('click', saveModels);
     function checkModelGroup(group, checked) {
       if (modelUi.busy || modelUi.saving || !modelUi.loaded) return;
       for (const input of modelInputs(group)) input.checked = checked;
@@ -1084,7 +1214,7 @@
       if (empty && !$('progressPanel').hidden && liveProgress.online) state.balanceChanged?.();
       $('progressPanel').hidden = empty;
       $('progressEmpty').hidden = !empty;
-      const label = !liveProgress.online ? '正在获取生成状态…' : '目前没有正在生成';
+      const label = !liveProgress.online ? '正在获取生成状态…' : '暂无生成任务';
       if (empty && $('progressHint').textContent !== label) $('progressHint').textContent = label;
       const total = empty ? '' : '(' + count(rows.length) + ')';
       if ($('progressTotal').textContent !== total) $('progressTotal').textContent = total;
@@ -1238,10 +1368,9 @@
       if (compact) return rate;
       const block = node('span', 'record-rate-block');
       const divider = node('span', 'record-rate-divider'); divider.setAttribute('aria-hidden', 'true');
-      const total = Number.isSafeInteger(row.totalTokens) && row.totalTokens >= 0 ? count(row.totalTokens) : '—';
-      const usage = node('span', 'record-total', '总 Token ' + total);
-      usage.title = '本次上游总用量，包含输入、输出及上游计入的思考等 Token';
-      block.append(rate, divider, usage); return block;
+      const duration = numberAtLeastZero(row.durationMs);
+      const time = node('span', 'record-time', '耗时 ' + (duration === null ? '—' : durationLabel(duration)));
+      block.append(rate, divider, time); return block;
     }
     function thinkingLabel(row, archived) {
       const chars = row.thoughtChars > 0 ? count(row.thoughtChars) + ' 字' : '';
@@ -1279,7 +1408,7 @@
         const status = node('span', 'record-final');
         const failed = recordTone(row) === 'error';
         status.append(node('span', row.complete ? 'pill good' : failed ? 'pill warning failed' : 'pill warning', statusLabel(row)));
-        item.append(main, rateIndicator(row, true), status);
+        item.append(main, rateIndicator(row), status);
         item.addEventListener('click', () => loadDetail(id));
         // The row action always sends this ID alone; only the expanded reader may supply kinds.
         const replay = node('button', 'small record-replay', '回放');
@@ -1299,8 +1428,57 @@
         $(focused.id)?.focus({ preventScroll: true });
       }
     }
+    // An empty selection follows every archived model, including new ones.
+    const recordFilter = { applied: new Set(), pending: null, options: new Map() };
+    function paintRecordChecks() {
+      const selected = recordFilter.pending?.models ?? recordFilter.applied;
+      for (const [name, option] of recordFilter.options)
+        option.input.checked = name ? selected.has(name) : selected.size === 0;
+    }
+    function selectRecordModel(name, checked) {
+      const models = new Set(recordFilter.pending?.models ?? recordFilter.applied);
+      if (!name) models.clear();
+      else if (checked) models.add(name);
+      else models.delete(name);
+      if (!name && !recordFilter.pending && !recordFilter.applied.size) return paintRecordChecks();
+      return refreshResults(1, false, models);
+    }
+    function renderRecordFilter(result) {
+      const selected = recordFilter.applied;
+      const all = result.totalAll ?? result.total;
+      const counts = new Map([['', all], ...Object.entries(result.modelCounts || {})]);
+      for (const name of selected) if (!counts.has(name)) counts.set(name, 0);
+      const menu = $('recordFilterMenu');
+      for (const [name, option] of recordFilter.options) {
+        if (!counts.has(name)) { option.label.remove(); recordFilter.options.delete(name); }
+      }
+      for (const [name, total] of counts) {
+        if (!recordFilter.options.has(name)) {
+          const label = node('label', 'record-filter-item');
+          const input = node('input'); input.type = 'checkbox'; input.value = name;
+          input.addEventListener('change', () => selectRecordModel(name, input.checked));
+          const amount = node('small'); amount.setAttribute('aria-hidden', 'true');
+          label.append(input, node('span', '', name || '全选'), amount);
+          menu.append(label);
+          recordFilter.options.set(name, { label, input, amount });
+        }
+        recordFilter.options.get(name).amount.textContent = count(total);
+      }
+      const button = $('recordFilterButton');
+      button.dataset.filtered = String(selected.size > 0);
+      button.title = selected.size ? '筛选模型 · ' + [...selected].join('、') : '按模型筛选生成记录';
+      $('recordFilterText').textContent = selected.size > 1 ? '已选 ' + count(selected.size) + ' 个模型' : [...selected][0] || '全部模型';
+      $('recordCount').textContent = count(result.total) + (selected.size ? ' / ' + count(all) : '');
+      $('resultsEmptyTitle').textContent = selected.size ? '暂无匹配记录' : '暂无生成记录';
+      $('resultsEmptyHint').textContent = selected.size ? '在模型筛选中点「全选」查看全部记录。' : '新记录保存后会自动出现在这里。';
+      paintRecordChecks();
+      recordControls();
+    }
     function recordControls() {
       const busy = state.listBusy || state.clearBusy;
+      const filterBusy = busy && !recordFilter.pending;
+      $('recordFilterButton').disabled = filterBusy || recordFilter.options.size <= 1;
+      for (const option of recordFilter.options.values()) option.input.disabled = filterBusy;
       $('resultsButton').disabled = busy; $('clearResults').disabled = busy;
       $('resultsButton').textContent = state.listBusy ? '读取中…' : '刷新列表';
       $('previousResults').disabled = busy || state.page <= 1;
@@ -1420,17 +1598,24 @@
         }
       }
     }
-    async function refreshResults(page = state.page, automatic = false) {
-      if (state.listBusy || state.clearBusy) return;
+    async function refreshResults(page = state.page, automatic = false, selection = null) {
+      if (state.clearBusy || (state.listBusy && !(selection && recordFilter.pending))) return;
       if (automatic && (document.hidden || state.automaticResults || state.replayBusy)) return;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
+      if (selection) {
+        recordFilter.pending?.controller.abort();
+        recordFilter.pending = { controller, models: selection };
+        paintRecordChecks();
+      }
       if (automatic) state.automaticResults = controller;
       else { cancelAutomaticResults(); state.listBusy = true; recordControls(); errorAt('resultsError'); }
       try {
-        const result = await api('/__ggw/results?page=' + encodeURIComponent(page), { signal: controller.signal });
+        const query = [...(selection ?? recordFilter.applied)].map(name => '&model=' + encodeURIComponent(name)).join('');
+        const result = await api('/__ggw/results?page=' + encodeURIComponent(page) + query, { signal: controller.signal });
         if (controller.signal.aborted || (automatic && document.hidden)) return;
         if (!result || !Array.isArray(result.records) || !Number.isInteger(result.page) || !Number.isInteger(result.totalPages) || !Number.isInteger(result.total)) throw new Error('记录列表数据不完整。');
+        if (selection) recordFilter.applied = selection;
         const changed = result.page !== state.page || result.totalPages !== state.totalPages || result.total !== state.totalRecords ||
           JSON.stringify(result.records) !== JSON.stringify(state.rows);
         if (changed) {
@@ -1447,21 +1632,26 @@
         const storage = (used / 1_000_000).toFixed(1);
         const pending = result.cleared ? result.cleared + ' 条等待删除' : '';
         $('resultsSummary').textContent = result.total + ' 条记录 · ' + storage + ' / 100 MB' + (pending ? ' · ' + pending : '');
-        $('recordCount').textContent = count(result.total);
+        renderRecordFilter(result);
         $('archiveBudget').value = used; $('storageSize').textContent = storage + ' MB';
         $('storagePending').textContent = pending; $('storagePending').hidden = !pending;
         errorAt('resultsError');
       } catch (error) {
-        if (!automatic) errorAt('resultsError', controller.signal.aborted ? '记录列表读取超时，请重试。' : error.message);
+        if (!automatic && (!selection || recordFilter.pending?.controller === controller))
+          errorAt('resultsError', controller.signal.aborted ? '记录列表读取超时，请重试。' : error.message);
       } finally {
         clearTimeout(timeout);
         if (automatic) { if (state.automaticResults === controller) state.automaticResults = null; }
-        else { state.listBusy = false; recordControls(); }
+        else if (!selection || recordFilter.pending?.controller === controller) {
+          if (selection) { recordFilter.pending = null; paintRecordChecks(); }
+          state.listBusy = false; recordControls();
+        }
       }
     }
     async function clearResults() {
       if (state.clearBusy || state.listBusy) return;
-      if (!window.confirm('清空生成记录和上游诊断列表？记录将在 24 小时后自动删除；100 MB 上限可能使最旧记录提前删除。')) return;
+      const scope = recordFilter.applied.size ? '当前已筛选。清空会影响所有模型的生成记录和上游诊断，确定清空？' : '清空生成记录和上游诊断列表？';
+      if (!window.confirm(scope + '记录将在 24 小时后自动删除，100 MB 上限可能使最旧记录提前删除。')) return;
       cancelAutomaticResults(); state.clearBusy = true; recordControls(); cancelDiagnostics();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
@@ -1473,7 +1663,8 @@
         renderDiagnostics([]); errorAt('diagnosticsError');
         state.rows = []; state.page = 1; state.totalPages = 1; state.totalRecords = 0; renderRows();
         $('resultsSummary').textContent = '0 条记录';
-        $('recordCount').textContent = '0';
+        recordFilter.applied.clear();
+        renderRecordFilter({ total: 0 });
         $('storagePending').textContent = count(result.cleared) + ' 条进入删除队列';
         $('storagePending').hidden = !result.cleared;
         const pending = $('armedReplay').hidden ? '' : ' 待回放的记录已清空，下次同模型请求会在本地报错。也可点击「取消回放」。';
@@ -1860,6 +2051,19 @@
     renderConnectionAddress();
     // connection-management:end
 
+    function positionRecordFilter() {
+      const menu = $('recordFilterMenu');
+      if (!menu.matches(':popover-open')) return;
+      const rect = $('recordFilterButton').getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom;
+      const above = below < 260 && rect.top > below;
+      menu.style.maxHeight = Math.min(360, (above ? rect.top : below) - 18) + 'px';
+      menu.style.left = Math.max(12, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 12)) + 'px';
+      menu.style.top = (above ? rect.top - menu.offsetHeight - 6 : rect.bottom + 6) + 'px';
+    }
+    $('recordFilterMenu').addEventListener('toggle', positionRecordFilter);
+    window.addEventListener('resize', positionRecordFilter);
+    window.addEventListener('scroll', positionRecordFilter, { passive: true });
     $('statusButton').addEventListener('click', refreshStatus); $('resultsButton').addEventListener('click', () => refreshResults()); $('previousResults').addEventListener('click', () => refreshResults(state.page - 1)); $('nextResults').addEventListener('click', () => refreshResults(state.page + 1)); $('clearResults').addEventListener('click', clearResults);
     $('cancelReplay').addEventListener('click', cancelReplay);
     $('diagnosticsRefresh').addEventListener('click', () => refreshDiagnostics(state.diagnosticsPage));
@@ -1980,7 +2184,7 @@
     }
     rememberPanels(document.querySelectorAll('.sidebar details[id]'));
     $('settings').addEventListener('click', () => $('appearanceDialog').showModal());
-    $('chooseModels').addEventListener('click', () => $('modelPicker').showModal());
+    $('chooseModels').addEventListener('click', () => { $('modelPicker').showModal(); refreshModels(); });
     if (window.ResizeObserver) {
       new ResizeObserver(([entry]) => {
         document.documentElement.style.setProperty('--shelf-height', Math.ceil(entry.target.getBoundingClientRect().height) + 'px');
@@ -2069,14 +2273,14 @@
           !Number.isSafeInteger(data.resetAt) || data.resetAt <= data.asOf) throw new Error('本机统计数据不完整。');
       const warnings = [];
       if (data.unknownTiers) warnings.push(count(data.unknownTiers) + ' 个账号的套餐未知，未计入。');
-      if (data.models.some((row) => row.missing > 0)) warnings.push('部分用量缺失，余额仅计入数据完整的账号。');
+      if (data.models.some((row) => row.missing > 0)) warnings.push('部分模型缺少额度或用量数据，仅统计已知余额。');
       if (!data.retained) warnings.push('未启用调用记录留存，重启前的用量可能缺失。');
       if (data.active) warnings.push(count(data.active) + ' 个进行中的请求尚未结算。');
       $('balanceWarning').textContent = warnings.join(' '); $('balanceWarning').hidden = warnings.length === 0;
-      $('balanceCount').textContent = '· ' + count(data.accounts) + ' 个本机账号';
+      $('balanceCount').textContent = '· ' + count(data.accounts) + ' 个已启用账号';
       const rows = data.models.map((model) => {
         const row = node('article', 'balance-grid'); const id = node('div', 'balance-id');
-        const coverage = model.included ? count(model.included) + ' 个账号' : model.missing ? '用量未知' :
+        const coverage = model.included ? count(model.included) + ' 个账号' : model.missing ? '额度或用量未知' :
           data.unknownTiers ? '未确认可用账号' : '当前套餐不适用';
         const missing = model.missing && model.included ? ' · 另有 ' + count(model.missing) + ' 个用量未知' : '';
         id.append(node('h3', '', model.model), node('span', 'subtle' + (model.missing ? ' balance-unknown' : ''), coverage + missing));

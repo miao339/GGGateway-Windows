@@ -63,16 +63,18 @@ class WindowsAccountManagementTest {
 
     @Test fun listSelectionPersistsAndRejectsUnknownOrSuffixIds(): Unit = runBlocking {
         fixture { root, runtime, _ ->
-            runtime.saveVisibleModels(listOf("pg-gemini-4-argon"))
-            assertEquals(setOf("gemini-4-argon"), WindowsPreferencesStore(root).load().visibleModels)
-            assertEquals(listOf("gemini-4-argon"), runtime.clientModelList(ApiProtocol.OPENAI, emptyMap())["data"].items.map { it["id"].text })
+            runtime.saveVisibleModels(listOf("pg-gemini-4-hydrogen"))
+            assertEquals(setOf("gemini-4-hydrogen"), WindowsPreferencesStore(root).load().visibleModels)
+            assertEquals(listOf("gemini-4-hydrogen"), runtime.clientModelList(ApiProtocol.OPENAI, emptyMap())["data"].items.map { it["id"].text })
             runtime.state.update { it.copy(regionPause = "synthetic pause") }
-            assertEquals(setOf("gemini-4-argon"), WindowsPreferencesStore(root).load().visibleModels)
-            for (ids in listOf(listOf("pg-gemini-4-argon-low"), listOf("pg-gemini-99-imagined"),
-                listOf("pg-gemini-4-argon", "pg-gemini-4-argon"))) {
+            assertEquals(setOf("gemini-4-hydrogen"), WindowsPreferencesStore(root).load().visibleModels)
+            for (ids in listOf(listOf("pg-gemini-4-hydrogen-low"), listOf("pg-gemini-99-imagined"),
+                listOf("pg-gemini-4-hydrogen", "pg-gemini-4-hydrogen"))) {
                 assertFailsWith<GatewayFailure> { runtime.saveVisibleModels(ids) }
-                assertEquals(setOf("gemini-4-argon"), WindowsPreferencesStore(root).load().visibleModels)
+                assertEquals(setOf("gemini-4-hydrogen"), WindowsPreferencesStore(root).load().visibleModels)
             }
+            runtime.saveVisibleModels(WindowsModelSelection.knownIds(runtime.upstream.catalog()).toList())
+            assertEquals(null, WindowsPreferencesStore(root).load().visibleModels)
             runtime.saveVisibleModels(emptyList())
             assertTrue(runtime.clientModelList(ApiProtocol.OPENAI, emptyMap())["data"].items.isEmpty())
             assertEquals(emptySet(), WindowsPreferencesStore(root).load().visibleModels)

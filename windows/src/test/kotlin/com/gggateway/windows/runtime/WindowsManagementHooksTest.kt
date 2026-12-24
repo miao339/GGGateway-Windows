@@ -41,10 +41,10 @@ class WindowsManagementHooksTest {
             return client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
         }
 
-        fun seed(): Pair<String, JsonObject> {
+        fun seed(base: String = "gemini-4-argon", requested: String = "pg-$base"): Pair<String, JsonObject> {
             val id = UUID.randomUUID().toString()
             val request = buildJsonObject {
-                put("model", "pg-gemini-4-argon"); put("stream", false)
+                put("model", requested); put("stream", false)
                 put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", "synthetic message") }) })
                 put("tools", buildJsonArray { add(buildJsonObject {
                     put("type", "function"); put("function", buildJsonObject {
@@ -52,8 +52,8 @@ class WindowsManagementHooksTest {
                     })
                 }) })
             }
-            val model = CatalogModel("gemini-4-argon")
-            val writer = store.begin(id, ApiProtocol.OPENAI, request, ModelSpec("pg-gemini-4-argon", model))
+            val model = CatalogModel(base)
+            val writer = store.begin(id, ApiProtocol.OPENAI, request, ModelSpec(requested, model))
             writer.wrap(ByteArrayInputStream("synthetic complete raw response".toByteArray())).use { it.readBytes() }
             val chunk = GenerationChunk(parts = listOf(
                 buildJsonObject { put("text", "synthetic native reasoning"); put("thought", true); put("thoughtSignature", "synthetic-thought-proof") },
@@ -532,21 +532,66 @@ class WindowsManagementHooksTest {
         assertFalse(Files.exists(fixture.root.resolve("signer-state")))
     }
 
+    @Test fun modelSyncRequiresManagementAndReportsEmptyAccounts(): Unit = test { fixture ->
+        val path = "/__ggw/models/refresh"
+        assertEquals(404, fixture.request(path, method = "POST").statusCode())
+        assertEquals(404, fixture.request(path, management = true).statusCode())
+        val reply = fixture.request(path, bearer = false, management = true, method = "POST")
+        assertEquals(200, reply.statusCode())
+        val data = Json.parseToJsonElement(reply.body())
+        assertEquals(false, data["refreshOk"].boolean)
+        assertEquals(true, data["usesDefaults"].boolean)
+        assertFalse(reply.body().contains("gemini-4-argon"))
+    }
+
     @Test fun modelSelectionRejectsMalformedInputAndFiltersBothModelLists(): Unit = test { fixture ->
-        val selected = buildJsonObject { put("selected", buildJsonArray { add("pg-gemini-4-argon"); add("假流式-gemini-4-argon") }) }
+        val selected = buildJsonObject { put("selected", buildJsonArray { add("pg-gemini-4-hydrogen"); add("假流式-gemini-4-hydrogen") }) }
         assertEquals(200, fixture.request("/__ggw/models", selected, bearer = false, management = true).statusCode())
         for (invalid in listOf(buildJsonObject {}, buildJsonObject { put("selected", JsonNull) },
-            buildJsonObject { put("selected", "pg-gemini-4-argon") },
+            buildJsonObject { put("selected", "pg-gemini-4-hydrogen") },
             buildJsonObject { put("selected", buildJsonArray { add(123) }) })) {
             assertEquals(400, fixture.request("/__ggw/models", invalid, bearer = false, management = true).statusCode())
         }
         val openai = Json.parseToJsonElement(fixture.request("/v1/models").body())
-        assertEquals(listOf("假流式-gemini-4-argon", "gemini-4-argon"), openai["data"].items.map { it["id"].text })
+        assertEquals(listOf("假流式-gemini-4-hydrogen", "gemini-4-hydrogen"), openai["data"].items.map { it["id"].text })
         val gemini = Json.parseToJsonElement(fixture.request("/v1beta/models").body())
-        assertEquals(listOf("models/假流式-gemini-4-argon", "models/gemini-4-argon"),
+        assertEquals(listOf("models/假流式-gemini-4-hydrogen", "models/gemini-4-hydrogen"),
             gemini["models"].items.map { it["name"].text })
         assertEquals(404, fixture.request("/__ggw/models", selected, management = false).statusCode())
         assertEquals(200, fixture.request("/__ggw/models", bearer = false, management = true).statusCode())
+    }
+
+    @Test fun modelFilterGroupsActualBaseModelsBeforePaginationAndKeepsFullCounts(): Unit = test { fixture ->
+        val helium = "gemini-helium"
+        val neon = "gemini-4-neon"
+        val heliumIds = (1..12).map {
+            fixture.seed(helium, if (it % 2 == 0) "假流式-$helium-high" else "pg-$helium").first
+        }.toSet()
+        repeat(11) { fixture.seed(neon) }
+        fixture.seed() // Retired models must still be selectable.
+        fun page(number: Int, vararg names: String): JsonElement {
+            val path = "/__ggw/results?page=$number" + names.joinToString("") { "&model=$it" }
+            val reply = fixture.request(path, bearer = false, management = true)
+            assertEquals(200, reply.statusCode())
+            assertFalse(reply.body().contains("synthetic message"))
+            return Json.parseToJsonElement(reply.body())
+        }
+        val first = page(1, helium)
+        assertEquals(12, first["total"].integer)
+        assertEquals(24, first["totalAll"].integer)
+        assertEquals(2, first["totalPages"].integer)
+        assertEquals(11, first["modelCounts"][neon].integer)
+        assertEquals(1, first["modelCounts"]["gemini-4-argon"].integer)
+        val second = page(2, helium)
+        assertEquals(2, second["records"].items.size)
+        assertEquals(heliumIds, (first["records"].items + second["records"].items).map { it["id"].text }.toSet())
+        assertEquals(23, page(1, neon, helium)["total"].integer)
+        assertEquals(24, page(1)["total"].integer)
+        assertEquals(0, page(1, "absent")["total"].integer)
+        fixture.seed(helium)
+        assertEquals(13, page(1, helium)["total"].integer)
+        fixture.store.clearAll()
+        assertTrue(assertNotNull(page(1)["modelCounts"]).jsonObject.isEmpty())
     }
 
     @Test fun paginatedRowsClearImmediatelyAndMatchingReplayFailsLocally(): Unit = test { fixture ->

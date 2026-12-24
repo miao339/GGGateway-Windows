@@ -70,28 +70,33 @@ test('management script parses and the separate reader panel is removed', () => 
 });
 test('observed, average and unknown rates remain distinguishable without inventing a rate', () => {
   const f = fixture();
-  const observed = f.context.rateIndicator({ tokensPerSecond: 16.25, rateKind: 'observed', totalTokens: 5158 });
+  const observed = f.context.rateIndicator({ tokensPerSecond: 16.25, rateKind: 'observed', durationMs: 5158 });
   assert.equal(observed.children[0].textContent, '16.3 Token/s');
-  assert.equal(observed.children[2].textContent, '总 Token 5158');
+  assert.equal(observed.children[2].textContent, '耗时 5.2 秒');
   assert.equal(observed.children[1].attributes['aria-hidden'], 'true');
   assert.match(observed.children[0].title, /两次 Token 计数/);
   const average = f.context.rateIndicator({ tokensPerSecond: 8, rateKind: 'average' });
   assert.equal(average.children[0].textContent, '平均 8.0 Token/s');
-  assert.equal(average.children[2].textContent, '总 Token —');
-  assert.equal(f.context.rateIndicator({ totalTokens: 0 }).children[2].textContent, '总 Token 0');
+  assert.equal(average.children[2].textContent, '耗时 —');
+  assert.equal(f.context.rateIndicator({ durationMs: 0 }).children[2].textContent, '耗时 0.0 秒');
+  assert.equal(f.context.rateIndicator({ durationMs: 720_032, rateKind: 'average', tokensPerSecond: 10.3 }).children[2].textContent, '耗时 720.0 秒');
   assert.match(average.children[0].title, /本次请求总耗时/);
   for (const invalid of [undefined, null, -5, NaN, Infinity, '12']) {
-    const unknown = f.context.rateIndicator({ tokensPerSecond: invalid });
+    const unknown = f.context.rateIndicator({ tokensPerSecond: invalid, durationMs: invalid });
+    assert.equal(unknown.children[2].textContent, '耗时 —');
     assert.equal(unknown.children[0].textContent, '— Token/s');
     assert.doesNotMatch(unknown.children[0].className, /measured/);
   }
 });
-test('collapsed row contains only model, rate, state and one full replay; other metrics move inside', async () => {
+test('collapsed row shows duration below rate and keeps total tokens in the expanded detail', async () => {
   const f = fixture();
   const saved = { ...row(1), createdAt: '12/12 09:00', durationMs: 12_340, tokensPerSecond: 42.56, rateKind: 'observed', thoughtTokens: 77, totalTokens: 520 };
   f.state.rows = [saved]; f.context.renderRows();
   const line = f.$('recordList').children[0].children[0];
-  assert.equal(text(line), 'synthetic-model 42.6 Token/s 完成 回放');
+  assert.equal(text(line), 'synthetic-model 42.6 Token/s 耗时 12.3 秒 完成 回放');
+  const rateBlock = line.children[0].children[1];
+  assert.equal(rateBlock.children[1].className, 'record-rate-divider');
+  assert.equal(rateBlock.children[2].className, 'record-time');
   assert.equal(line.children[1].attributes['aria-label'], '完整回放 synthetic-model');
   f.reply((path) => path.endsWith('/arm') ? { state: 'armed', model: saved.model } :
     { ...saved, native: {}, views: { text: 'synthetic response', thought: 'synthetic fixture' } });
@@ -105,7 +110,7 @@ test('collapsed row contains only model, rate, state and one full replay; other 
   assert.equal(f.context.thinkingLabel({ thoughtChars: 4, thoughtTokens: 7 }, true), '原生思考 4 字 / 7 Token');
   assert.equal(f.context.thinkingLabel({ thoughtChars: 0 }, true), '');
   f.state.rows = [{ ...row(2), complete: false, replayable: false }]; f.context.renderRows();
-  assert.equal(text(f.$('recordList')), 'synthetic-model — Token/s 失败 回放');
+  assert.equal(text(f.$('recordList')), 'synthetic-model — Token/s 耗时 — 失败 回放');
   assert.equal(f.$('record-replay-2').disabled, true);
   await f.$('record-replay-2').handlers.click();
   assert.equal(f.calls.length, 3);
@@ -322,6 +327,68 @@ test('the reader cannot arm replay for a detail that is loading or ineligible', 
   await f.$('replayDetail').handlers.click();
   assert.deepEqual(f.calls.map((call) => call.path), ['/__ggw/results/1', '/__ggw/results/2']);
 });
+test('system UI font is shared across the management page', () => {
+  const styles = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.match(styles, /--sans:\s*system-ui, sans-serif/);
+  assert.doesNotMatch(styles, /Inter,|Arial|DengXian|Segoe UI|Microsoft YaHei|Cascadia Mono|Consolas/);
+});
+
+test('record checkboxes apply immediately, keep filters across pages and refresh, then restore all', async () => {
+  const f = fixture();
+  const modelCounts = { helium: 12, neon: 6, carbon: 11 };
+  const page = (total, page = 1) => ({ records: [row(page)], modelCounts, page, totalPages: Math.ceil(total / 10), total, totalAll: 29 });
+  const check = (name, checked = true) => {
+    const input = f.$('recordFilterMenu').children.find(el => el.children[0].value === name).children[0];
+    input.checked = checked;
+    return input.handlers.change();
+  };
+  const checked = () => f.$('recordFilterMenu').children.map(item => item.children[0]).filter(i => i.checked).map(i => i.value);
+  f.reply(() => page(29, 2)); await f.context.refreshResults(2);
+  assert.equal(f.$('recordFilterButton').disabled, false);
+  assert.deepEqual(checked(), ['']);
+  f.reply(() => page(12)); await check('helium');
+  assert.equal(f.calls.at(-1).path, '/__ggw/results?page=1&model=helium');
+  assert.equal(f.$('recordCount').textContent, '12 / 29');
+  assert.equal(f.$('recordFilterText').textContent, 'helium');
+  assert.deepEqual(checked(), ['helium']);
+  f.reply(() => page(12, 2)); await f.context.refreshResults(2);
+  await f.context.refreshRecordsForVersion('updated');
+  assert.equal(f.calls.at(-1).path, '/__ggw/results?page=2&model=helium');
+  f.reply(() => page(18)); await check('neon');
+  assert.equal(f.calls.at(-1).path, '/__ggw/results?page=1&model=helium&model=neon');
+  assert.equal(f.$('recordCount').textContent, '18 / 29');
+  assert.deepEqual(checked(), ['helium', 'neon']);
+  f.reply(() => page(6)); await check('helium', false);
+  assert.deepEqual(checked(), ['neon']);
+  f.reply(() => page(29)); await check('');
+  assert.equal(f.calls.at(-1).path, '/__ggw/results?page=1');
+  assert.equal(f.$('recordCount').textContent, '29');
+  assert.equal(f.$('recordFilterText').textContent, '全部模型');
+  assert.deepEqual(checked(), ['']);
+});
+
+test('rapid changes ignore stale requests and a failed filter keeps the last working selection', async () => {
+  const f = fixture();
+  const page = { records: [row(1)], modelCounts: { a: 1, b: 1, c: 1 }, page: 1, totalPages: 1, total: 3, totalAll: 3 };
+  f.reply(() => page); await f.context.refreshResults();
+  let finish;
+  f.reply(() => new Promise(resolve => { finish = resolve; }));
+  const pending = f.context.selectRecordModel('a', true);
+  f.reply(() => ({ ...page, total: 2 }));
+  await f.context.selectRecordModel('b', true);
+  assert.equal(f.calls[1].options.signal.aborted, true);
+  finish({ ...page, total: 1 }); await pending;
+  assert.equal(f.$('recordCount').textContent, '2 / 3');
+  f.reply(() => { throw new Error('synthetic failure'); });
+  await f.context.selectRecordModel('', true);
+  assert.equal(f.$('recordFilterText').textContent, '已选 2 个模型');
+  assert.equal(f.state.listBusy, false);
+  f.reply(() => ({ ...page, records: [], total: 0 }));
+  await f.context.refreshResults();
+  assert.equal(f.calls.at(-1).path, '/__ggw/results?page=1&model=a&model=b');
+  assert.equal(f.$('resultsEmptyTitle').textContent, '暂无匹配记录');
+});
+
 test('pagination requests only the selected page and applies server metadata', async () => {
   const f = fixture(); f.reply(() => ({ records: [row(12)], page: 2, totalPages: 3, total: 21, storageBytes: 40_000_000, cleared: 2 }));
   await f.context.refreshResults(2); assert.equal(f.calls[0].path, '/__ggw/results?page=2');

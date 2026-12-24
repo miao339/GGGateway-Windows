@@ -177,11 +177,28 @@ class PlaygroundClient(
         cancelCallsOffMain(toCancel)
     }
 
-    internal fun catalog(): Catalog = Catalog.merge(
-        state.snapshot.accounts.filter { signer.supportsAccount(it) && !signer.isEditing(it.id) },
-    )
+    internal fun catalog(): Catalog {
+        val merged = Catalog.merge(state.snapshot.accounts.filter { signer.supportsAccount(it) && !signer.isEditing(it.id) })
+        // Never resurrect retired IDs from the frozen vendor fallback. Live rows remain authoritative.
+        return if (!merged.usesDefaults) merged else merged.copy(entries = merged.entries.filterNot {
+            it.model.name == "gemini-4-argon"
+        })
+    }
 
-    suspend fun refreshAll() = coroutineScope {
+    private val refreshLock = Mutex()
+    private var lastRefresh = emptyList<Boolean>()
+    private var refreshedAt: Long? = null
+
+    suspend fun refreshAll(force: Boolean = true): List<Boolean> = refreshLock.withLock {
+        val now = System.nanoTime()
+        val interval = TimeUnit.SECONDS.toNanos(if (force) 2L else 300L)
+        if (refreshedAt?.let { now - it < interval } == true) return@withLock lastRefresh
+        lastRefresh = refreshEnabledAccounts()
+        refreshedAt = System.nanoTime()
+        lastRefresh
+    }
+
+    private suspend fun refreshEnabledAccounts() = coroutineScope {
         val semaphore = Semaphore(4)
         state.snapshot.accounts.filter { it.enabled && it.signedIn && signer.supportsAccount(it) && !signer.isEditing(it.id) }.map { account ->
             async { semaphore.withPermit { refresh(account.id) } }
@@ -207,9 +224,12 @@ class PlaygroundClient(
                 if ((allowDisabled || it.enabled) && !signer.isEditing(id)) it.copy(tier = tier, loginRequired = false) else it
             }
             val models = Catalog.parse(control(account, session, "ListModels", allowDisabled = allowDisabled))
+            check(models.isNotEmpty()) { "未识别到文本模型，保留上次目录。" }
             state.updateAccount(id, account.revision) {
                 if ((allowDisabled || it.enabled) && !signer.isEditing(id)) it.copy(models = models) else it
             }
+            if (currentAccount(account, allowDisabled)?.models != models)
+                return WindowsDirectoryRefreshResult(false, "账号状态已变化，目录刷新未完成。")
             logs.log("Upstream", "[" + account.label + "] 已载入 " + models.size + " 个文本模型")
             return WindowsDirectoryRefreshResult(true)
         } catch (error: CancellationException) {

@@ -46,11 +46,25 @@ def exercise(archive_path):
         )
         ensure(probe.returncode == 0, "Bundled signing component failed its own --check")
         ensure('"ok":true' in probe.stdout.replace(" ", ""), "Bundled signing component is not usable")
-        launcher_log = work / "launcher.log"
+        exercise_launchers(work, app)
+    print("Both portable launch modes passed the Windows checks")
+
+
+def exercise_launchers(work, app):
+    for open_browser in (False, True):
+        with socket.socket() as sock:
+            ensure(sock.connect_ex(("127.0.0.1", 2333)) != 0, "Port 2333 is already occupied")
+        launcher_log = work / ("double-click.log" if open_browser else "no-browser.log")
         env = {**os.environ, "TEMP": str(work), "TMP": str(work), "GGW_SMOKE_START": str(app / "Start.bat")}
+        command = 'cmd.exe /d /c call "%GGW_SMOKE_START%"'
+        if open_browser:
+            # Exercise the exact double-click arguments without opening a user's browser in CI.
+            env["JAVA_TOOL_OPTIONS"] = "-Djava.awt.headless=true"
+        else:
+            command += " --no-browser"
         with launcher_log.open("wb") as output:
             process = subprocess.Popen(
-                'cmd.exe /d /c call "%GGW_SMOKE_START%" --no-browser',
+                command, stdin=subprocess.DEVNULL,
                 cwd=work, env=env, stdout=output, stderr=subprocess.STDOUT,
             )
         try:
@@ -66,8 +80,11 @@ def exercise(archive_path):
                 time.sleep(0.3)
             else:
                 raise RuntimeError("Portable gateway did not become healthy")
+            if open_browser:
+                continue  # The regular path has already checked the fresh install.
             page = read("/").decode("utf-8")
-            ensure("GGGateway" in page and "本地管理" in page, "Wrong management page or missing source link")
+            ensure("GGGateway" in page and "本地管理" in page, "Wrong management page")
+            ensure('id="modelsRefresh"' in page and 'id="recordFilterMenu"' in page, "Outdated model controls")
             status = json.loads(read("/__ggw/status"))
             ensure(status["phase"] == "RUNNING" and status["baseUrl"] == BASE + "/v1", "Incorrect service address or phase")
             ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")
@@ -88,7 +105,7 @@ def exercise(archive_path):
             if process.poll() is None:
                 subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, check=True)
             process.wait(timeout=20)
-    print("Extracted ZIP passed the Windows clean-install and API checks")
+
 
 if __name__ == "__main__":
     exercise(Path(sys.argv[1]))
