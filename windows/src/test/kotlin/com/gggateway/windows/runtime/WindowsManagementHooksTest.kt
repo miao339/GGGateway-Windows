@@ -2,6 +2,7 @@ package com.gggateway.windows.runtime
 
 import com.gggateway.gateway.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import java.io.ByteArrayInputStream
 import java.net.ServerSocket
@@ -286,6 +287,160 @@ class WindowsManagementHooksTest {
         assertFalse(detail.toString().contains("synthetic-secret"))
     }
 
+    @Test fun monitorNeedsExplicitConsentIndependentOfLegacyReplayPort(): Unit = test { fixture ->
+        val setting = "/__ggw/connection/monitor-port"
+        val monitor = "/__ggw/tavern-monitor"
+        val origin = "http://127.0.0.1:8123"
+        val enable = buildJsonObject { put("port", 8123) }
+        assertNull(fixture.runtime.monitorPort)
+        assertEquals(403, fixture.request(monitor, origin = "http://localhost:8008").statusCode())
+        assertEquals(404, fixture.request(setting, enable).statusCode())
+        assertEquals(403, fixture.request(setting, enable, origin = origin, management = true).statusCode())
+        for (port in listOf(0, -1, 65536, fixture.port))
+            assertEquals(400, fixture.request(setting, buildJsonObject { put("port", port) }, management = true).statusCode())
+        assertEquals(200, fixture.request(setting, enable, bearer = false, management = true).statusCode())
+        assertEquals(8123, WindowsPreferencesStore(fixture.root).load().monitorPort)
+        assertEquals(200, fixture.request(monitor, bearer = false, origin = origin).statusCode())
+        assertEquals(403, fixture.request("/__ggw/results", origin = origin).statusCode())
+        assertEquals(403, fixture.request(setting, enable, origin = origin, management = true).statusCode())
+        assertEquals(200, fixture.request(setting, buildJsonObject { put("port", JsonNull) }, management = true).statusCode())
+        assertNull(WindowsPreferencesStore(fixture.root).load().monitorPort)
+        assertEquals(403, fixture.request(monitor, origin = origin).statusCode())
+        assertEquals(8008, fixture.runtime.replayTavernPort)
+    }
+
+    @Test fun monitorIsReadOnlyBoundToTavernOriginAndContainsOnlyFiveSummaries(): Unit = test { fixture ->
+        fixture.runtime.saveMonitorPort(8008)
+        val path = "/__ggw/tavern-monitor"
+        val origin = "http://127.0.0.1:8008"
+        fun get() = fixture.request(path, bearer = false, origin = origin)
+        assertEquals(403, fixture.request(path, bearer = false).statusCode())
+        assertEquals(403, fixture.request(path, origin = "http://localhost:8009").statusCode())
+        assertEquals(403, fixture.request(path, origin = "https://untrusted.invalid").statusCode())
+        assertEquals(403, fixture.request(path, buildJsonObject {}, origin = origin).statusCode())
+        assertEquals(400, fixture.request("$path?after=invalid", origin = origin, bearer = false).statusCode())
+        assertEquals(401, fixture.request("/__ggw/results", origin = origin, bearer = false).statusCode())
+        val empty = Json.parseToJsonElement(get().body())
+        assertTrue(empty["recent"].items.isEmpty())
+        val ids = (1..6).map { fixture.seed().first }
+        val response = get()
+        assertEquals(200, response.statusCode())
+        assertEquals(origin, response.headers().firstValue("Access-Control-Allow-Origin").get())
+        val data = Json.parseToJsonElement(response.body())
+        assertNotEquals(empty["cursor"].text, data["cursor"].text)
+        assertEquals(setOf("active", "requests", "recent", "cursor"), data.jsonObject.keys)
+        assertEquals(5, data["recent"].items.size)
+        assertTrue(data["recent"].items.all { it["httpStatus"].integer == 200 && it["complete"].boolean == true })
+        assertTrue(data["recent"].items.all { row ->
+            row["replayKey"].text?.matches(Regex("[0-9a-f]{64}")) == true &&
+                row.jsonObject.keys.none { it in setOf("id","replay","resultId","deliveryId","request","native","rawArchives") }
+        })
+        for (value in ids + listOf(fixture.key, "synthetic", "warning", "account", "messages"))
+            assertFalse(response.body().contains(value))
+        fixture.store.clearAll()
+        assertTrue(Json.parseToJsonElement(get().body())["recent"].items.isEmpty())
+        fixture.runtime.saveMonitorPort(null)
+        assertEquals(403, get().statusCode())
+    }
+
+    @Test fun tavernQuickReplayIsOriginBoundOneShotAndCannotReplaceAnotherSelection(): Unit = test { fixture ->
+        fixture.runtime.saveMonitorPort(8008)
+        val origin = "http://127.0.0.1:8008"
+        fun monitor() = Json.parseToJsonElement(fixture.request("/__ggw/tavern-monitor", bearer = false, origin = origin).body())
+        fun action(key: String, verb: String = "arm", site: String? = origin) = fixture.request("/__ggw/tavern-monitor/replay",
+            buildJsonObject { put("action", verb); put("key", key) }, bearer = false, origin = site)
+        val (id, request) = fixture.seed()
+        val key = assertNotNull(monitor()["recent"][0]["replayKey"].text)
+        assertEquals(403, action(key,site = null).statusCode())
+        assertEquals(403, action(key,site = "http://localhost:8009").statusCode())
+        assertEquals(409, action(id).statusCode())
+        assertEquals(409, action(key, "partial").statusCode())
+        val armed = action(key)
+        assertEquals(200, armed.statusCode())
+        assertFalse(armed.body().contains(id) || armed.body().contains("synthetic"))
+        val waiting = monitor()
+        assertEquals(true, waiting["recent"][0]["waitingReplay"].boolean)
+        assertEquals(409, action(key).statusCode())
+        val cancel = assertNotNull(waiting["pending"]["key"].text)
+        assertEquals(200, action(cancel,"cancel").statusCode())
+        assertNull(monitor()["pending"])
+        assertEquals(409, action(key).statusCode())
+        assertEquals(200, action(assertNotNull(monitor()["recent"][0]["replayKey"].text)).statusCode())
+        assertEquals(409, action(cancel,"cancel").statusCode())
+        val response = fixture.request("/v1/chat/completions", request)
+        assertEquals(200, response.statusCode())
+        assertEquals("true", response.headers().firstValue("X-GGW-Replay").orElse(""))
+        assertTrue(response.body().contains("synthetic visible response"))
+        assertNull(monitor()["pending"])
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun tavernPartialActionRequiresTextAndExplicitSelection(): Unit = test { fixture ->
+        fixture.runtime.saveMonitorPort(8008)
+        val model = "gemini-4-carbon"
+        val id = UUID.randomUUID().toString()
+        val writer = fixture.store.begin(id, ApiProtocol.OPENAI, buildJsonObject { put("model", model) }, ModelSpec(model, CatalogModel(model)))
+        writer.response("synthetic",model,1,200)
+        writer.wrap(ByteArrayInputStream("synthetic body".toByteArray())).use { it.readBytes() }
+        val chunk = GenerationChunk(parts = listOf(buildJsonObject { put("text","synthetic fragment") }))
+        writer.chunk(chunk); writer.delivered(chunk)
+        writer.finish(InvocationStatus.ERROR,503,"busy")
+        val origin = "http://127.0.0.1:8008"
+        val recent = Json.parseToJsonElement(fixture.request("/__ggw/tavern-monitor",bearer=false,origin=origin).body())["recent"][0]
+        assertEquals(true,recent["partialReplayable"].boolean)
+        fun submit(action: String) = fixture.request("/__ggw/tavern-monitor/replay",
+            buildJsonObject { put("key",assertNotNull(recent["replayKey"].text)); put("action",action) },bearer=false,origin=origin)
+        assertEquals(409,submit("arm").statusCode())
+        val response = submit("partial")
+        assertEquals(200,response.statusCode())
+        assertFalse(response.body().contains("synthetic"))
+        assertEquals(true,Json.parseToJsonElement(response.body())["pending"]["partial"].boolean)
+        val replayed = fixture.request("/v1/chat/completions",buildJsonObject { put("model",model) })
+        assertEquals("true",replayed.headers().firstValue("X-GGW-Replay-Partial").orElse(""))
+        assertTrue(replayed.body().contains("synthetic fragment"))
+    }
+
+    @Test fun explicitStopIsScopedToOneRequestAndOneOrigin(): Unit = test { fixture ->
+        fixture.runtime.saveMonitorPort(8008)
+        kotlinx.coroutines.coroutineScope {
+            val model = "gemini-4-carbon"
+            val origin = "http://127.0.0.1:8008"
+            fun startOne(id: String) = launch(kotlinx.coroutines.Dispatchers.IO) {
+                val first = InvocationRecord(id = id, model = model, protocol = ApiProtocol.OPENAI, status = InvocationStatus.ACTIVE)
+                fixture.hooks.begin(id,ApiProtocol.OPENAI,buildJsonObject { put("model",model) }, ModelSpec(model,CatalogModel(model)))
+                fixture.runtime.records.publish(first)
+                try { kotlinx.coroutines.awaitCancellation() }
+                catch (cancel: ManualGenerationStop) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                        fixture.hooks.finish(first.copy(status = InvocationStatus.CANCELLED),499,cancel.message)
+                    }
+                }
+            }
+            fun monitor() = Json.parseToJsonElement(fixture.request("/__ggw/tavern-monitor",bearer=false,origin=origin).body())
+            val ids = List(2) { UUID.randomUUID().toString() }
+            val jobs = ids.map { startOne(it) }
+            kotlinx.coroutines.withTimeout(5000) { while (monitor()["requests"].items.size != 2) kotlinx.coroutines.delay(20) }
+            val a = monitor()["requests"][0]
+            val key = assertNotNull(a["stopKey"].text)
+            assertFalse(ids.any { a.toString().contains(it) })
+            val body = buildJsonObject { put("key",key) }
+            val path = "/__ggw/tavern-monitor/stop"
+            assertEquals(403,fixture.request(path,body,bearer=false).statusCode())
+            assertEquals(403,fixture.request(path,body,bearer=false,origin="http://localhost:8009").statusCode())
+            assertEquals(401,fixture.request("/__ggw/progress/stop",body,bearer=false,origin=origin,management=true).statusCode())
+            assertEquals(200,fixture.request(path,body,bearer=false,origin=origin).statusCode())
+            kotlinx.coroutines.withTimeout(5000) { while (monitor()["active"].integer != 1) kotlinx.coroutines.delay(20) }
+            assertEquals(409,fixture.request(path,body,bearer=false,origin=origin).statusCode())
+            val rest = monitor()["requests"].items.single()
+            assertNotEquals(key,rest["stopKey"].text)
+            val other = buildJsonObject { put("key",assertNotNull(rest["stopKey"].text)) }
+            assertEquals(200,fixture.request("/__ggw/progress/stop",other,bearer=false,management=true).statusCode())
+            kotlinx.coroutines.withTimeout(5000) { jobs.forEach { it.join() } }
+            assertEquals(0,monitor()["active"].integer)
+            assertEquals(2,monitor()["recent"].items.count { it["manualStop"].boolean == true })
+        }
+    }
+
     @Test fun progressRequiresTheLocalManagementPageAndRejectsMalformedCursors(): Unit = test { fixture ->
         val path = "/__ggw/progress"
         assertEquals(401, fixture.request(path, bearer = false).statusCode())
@@ -306,7 +461,80 @@ class WindowsManagementHooksTest {
         assertFalse(ready.body().contains(fixture.key))
     }
 
+    @Test fun effortUsesFinalWireRatherThanRawLevelOrThoughtVisibility() {
+        val model = CatalogModel("gemini-4-carbon", thinkingLevels = listOf("LOW", "MEDIUM", "HIGH"))
+        fun effort(fields: String, suffix: String? = null, selected: CatalogModel = model): String {
+            val request = Json.parseToJsonElement("""{"messages":[{"role":"user","content":"test"}],$fields}""").jsonObject
+            val body = RequestConversion.gemini(ApiProtocol.OPENAI, request, ModelSpec(selected.name, selected, suffix), ThoughtSignatures())
+            return windowsThinkingControl(WireEncoder.encode(body, selected.name))
+        }
+        assertEquals("DEFAULT", effort(""""include_thoughts":true"""))
+        assertEquals("DEFAULT", effort(""""include_thoughts":false"""))
+        assertEquals("HIGH", effort(""""reasoning_effort":"high""""))
+        assertEquals("HIGH", effort(""""reasoning_effort":"xhigh""""))
+        assertEquals("LOW", effort(""""reasoning_effort":"high"""", "LOW"))
+        assertEquals("MEDIUM", effort(""""extra_body":{"google":{"thinking_config":{"thinking_level":"medium"}}}"""))
+        assertEquals("XHIGH", effort(""""reasoning":{"effort":"xhigh"}""", selected = model.copy(thinkingLevels = listOf("HIGH","XHIGH"))))
+        assertEquals("BUDGET:4096", effort(""""thinking_budget":4096"""))
+        assertEquals("BUDGET:-1", effort(""""thinking_budget":-1"""))
+        assertEquals("LOW", effort(""""thinking_budget":0"""))
+        assertEquals("BUDGET:0", effort(""""thinking_budget":0""", selected = model.copy(thinkingLevels = emptyList())))
+    }
+
+    @Test fun responseStartSkipsUnacceptedAttempts() {
+        val base = InvocationRecord(startedAt = 1000L)
+        assertNull(base.responseDelay())
+        fun attempt(at: Long, ok: Boolean) = QuotaAttempt("test", "model", startedAt = at, countedCall = ok)
+        assertEquals(200L, base.copy(quotaAttempts = listOf(attempt(1100,false), attempt(1200,true), attempt(1900,true))).responseDelay())
+    }
+
+    @Test fun monitorDistinguishesThoughtsFromAnswerWithCumulativeUsage(): Unit = test { fixture ->
+        fixture.runtime.saveMonitorPort(8008)
+        val id = UUID.randomUUID().toString()
+        val model = "gemini-4-argon"
+        val context = fixture.hooks.begin(id, ApiProtocol.OPENAI, buildJsonObject { put("model", model) },
+            ModelSpec(model, CatalogModel(model)))
+        val observer = assertNotNull(context[WindowsGenerationObservation]).observer
+        val first = InvocationRecord(id = id, model = model, protocol = ApiProtocol.OPENAI,
+            delivery = Delivery.SSE.label, status = InvocationStatus.ACTIVE)
+        fixture.runtime.records.publish(first)
+        fun checkRow(phase: String, thoughts: Long) {
+            val raw = fixture.request("/__ggw/tavern-monitor", bearer = false, origin = "http://localhost:8008").body()
+            assertFalse(raw.contains("private-text") || raw.contains(id))
+            val row = Json.parseToJsonElement(raw)["requests"].items.single()
+            assertEquals("HIGH", row["thinkingControl"].text)
+            assertEquals(phase, row["phase"].text)
+            assertEquals(thoughts, row["thoughtTokens"].long)
+        }
+        observer.thinkingControl("HIGH")
+        observer.chunk(GenerationChunk(usage = Usage(thoughts = 5)))
+        checkRow("thinking", 5)
+        val thought = buildJsonObject { put("thought", true); put("text", "private-text") }
+        observer.chunk(GenerationChunk(parts = listOf(thought)))
+        fixture.runtime.records.publish(first.copy(ttftMs = 80, thinkingTokens = 31))
+        checkRow("thinking", 31)
+        val answer = buildJsonObject { put("text", "private-text") }
+        observer.chunk(GenerationChunk(parts = listOf(thought, answer), usage = Usage(thoughts = 38, output = 2)))
+        checkRow("generating", 38)
+        observer.chunk(GenerationChunk(usage = Usage(thoughts = 38)))
+        checkRow("generating", 38)
+        observer.delivered(GenerationChunk(usage = Usage(input = 99000, thoughts = 38, output = 2)))
+        observer.continuing(2)
+        checkRow("continuing", 38)
+        val paused = Json.parseToJsonElement(fixture.request("/__ggw/tavern-monitor",
+            bearer = false, origin = "http://localhost:8008").body())["requests"].items.single()
+        assertEquals(2, paused["round"].integer)
+        assertNotNull(paused["roundStart"].long)
+        assertNull(paused["rateSamples"])
+        observer.chunk(GenerationChunk(parts = listOf(answer)))
+        checkRow("generating", 38)
+        fixture.hooks.finish(first.copy(status = InvocationStatus.SUCCESS), 200, null)
+        assertEquals("HIGH", fixture.store.page()["records"].items.single()["thinkingControl"].text)
+        assertEquals("HIGH", fixture.store.recentMeasurements().single()["thinkingControl"].text)
+    }
+
     @Test fun progressWakesForMeasuredPhasesAndArchivesWithoutExposingContent(): Unit = test { fixture ->
+        fixture.runtime.saveMonitorPort(8008)
         fun progress(): JsonElement {
             val response = fixture.request("/__ggw/progress", bearer = false, management = true)
             assertEquals(200, response.statusCode(), response.body())
@@ -351,9 +579,17 @@ class WindowsManagementHooksTest {
         assertEquals(300L, row["firstOutputMs"].long)
         assertEquals(127L, row["totalTokens"].long)
         assertEquals(7L, row["thoughtTokens"].long)
-        assertEquals(17.0, row["tokensPerSecond"]!!.jsonPrimitive.double)
-        assertEquals("observed", row["rateKind"].text)
+        assertEquals(27L, row["generatedTokens"].long)
+        assertEquals(first.startedAt + 300, row["averageStart"].long)
+        assertEquals(first.startedAt + 1400, row["lastGrowth"].long)
         assertNoPrivateFields(active)
+        val monitor = Json.parseToJsonElement(fixture.request("/__ggw/tavern-monitor",
+            bearer = false, origin = "http://localhost:8008").body())
+        assertNoPrivateFields(monitor)
+        assertFalse(monitor.toString().contains(id))
+        assertEquals(1, monitor["active"].integer)
+        assertEquals("generating", monitor["requests"].items.single()["phase"].text)
+        assertEquals(27L, monitor["requests"].items.single()["generatedTokens"].long)
 
         val completed = generating.copy(status = InvocationStatus.SUCCESS, durationMs = 5_000)
         fixture.runtime.records.publish(completed)
@@ -368,6 +604,11 @@ class WindowsManagementHooksTest {
         fixture.hooks.finish(completed, 200, null)
         finishing.get(5, TimeUnit.SECONDS)
         val ended = progress()
+        val finishedMonitor = Json.parseToJsonElement(fixture.request("/__ggw/tavern-monitor",
+            bearer = false, origin = "http://localhost:8008").body())
+        assertNoPrivateFields(finishedMonitor)
+        assertEquals(0, finishedMonitor["active"].integer)
+        assertEquals(5_000L, finishedMonitor["recent"].items.single()["durationMs"].long)
         assertEquals(0, ended["active"].integer)
         assertTrue(ended["requests"].items.isEmpty())
         assertNotEquals(initial["recordsVersion"].text, ended["recordsVersion"].text)
@@ -376,7 +617,7 @@ class WindowsManagementHooksTest {
         assertEquals(300L, saved["firstOutputMs"].long)
         assertEquals(0, saved["thoughtChars"].integer)
         assertEquals(7L, saved["thoughtTokens"].long)
-        assertEquals(17.0, saved["tokensPerSecond"]!!.jsonPrimitive.double)
+        assertEquals(27000.0 / 4700, saved["tokensPerSecond"]!!.jsonPrimitive.double)
 
         // A completed archive also wakes an idle watcher, without any model work.
         val idle = pending(assertNotNull(ended["cursor"].text))
@@ -633,6 +874,71 @@ class WindowsManagementHooksTest {
         assertEquals(clearedVersion, afterClear["version"].text)
         assertTrue(Files.isDirectory(fixture.root.resolve("results").resolve(first)))
         assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
+    @Test fun clearCooldownIsLocalScopedAndCannotEraseANewerLimitOrVerification(): Unit {
+        val until = System.currentTimeMillis() + 120_000
+        val account = Account(id = "local-throttle", signedIn = true, verification = "private-test-challenge",
+            cooldowns = mapOf("gemini-4-carbon" to Cooldown(until, "请求过快 (HTTP 429)"),
+                "other" to Cooldown(until + 5000, "HTTP 503"), "expired" to Cooldown(1, "obsolete")),
+            storedCookies = listOf(CookieSeed("SAPISID", "synthetic-cookie", ".google.com")))
+        test(account) { fixture ->
+            val path = "/__ggw/accounts/${account.id}/clear-cooldown"
+            fun body(deadline: Long) = buildJsonObject { put("model", "gemini-4-carbon"); put("until", deadline) }
+            fun status() = Json.parseToJsonElement(fixture.request("/__ggw/status", bearer = false, management = true)
+                .body())["accounts"].items.single()
+            val before = status()
+            assertEquals(true, before["verificationRequired"].boolean)
+            assertEquals(false, before["available"].boolean)
+            assertFalse(before.toString().contains("private-test-challenge"))
+            assertEquals(2, before["cooldowns"].items.size)
+            assertTrue(before["cooldowns"].toString().contains("HTTP 429"))
+            assertEquals(404, fixture.request(path, body(until)).statusCode())
+            assertEquals(403, fixture.request(path, body(until), origin = "https://untrusted.invalid", management = true).statusCode())
+            assertEquals(409, fixture.request(path, body(until - 1), bearer = false, management = true).statusCode())
+            assertEquals(2, status()["cooldowns"].items.size)
+            assertEquals(200, fixture.request(path, body(until), bearer = false, management = true).statusCode())
+            assertEquals("other", status()["cooldowns"].items.single()["model"].text)
+            assertEquals(true, status()["verificationRequired"].boolean)
+            val saved = WindowsPreferencesStore(fixture.root).load().gateway.accounts.single()
+            assertEquals(account.verification, saved.verification)
+            assertEquals(account.storedCookies, saved.storedCookies)
+            assertNull(saved.cooldown("gemini-4-carbon"))
+            assertEquals(account.cooldown("other"), saved.cooldown("other"))
+            assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+        }
+    }
+
+    @Test fun onlyExplicitConfirmationAndSuccessfulRefreshReadmitTheVerifiedAccount(): Unit {
+        var pageNeedsVerification = true
+        var directoryOk = true
+        val account = Account(id = "pending-verification", signedIn = true,
+            cooldowns = mapOf("other" to Cooldown(System.currentTimeMillis() + 120_000, "HTTP 429")),
+            storedCookies = listOf(CookieSeed("SAPISID", "synthetic-cookie", ".google.com")))
+        test(account, metadata = { index, _, _ ->
+            if (pageNeedsVerification) throw WaaFailure.VerificationRequired("synthetic-cookie")
+            WaaPageMetadata("synthetic-key", "synthetic@example.invalid", index, Playground.chatUrl(index))
+        }, directory = { _, _ -> directoryOk }) { fixture ->
+            fun refresh(query: String = "") = fixture.request("/__ggw/accounts/${account.id}/refresh$query",
+                buildJsonObject {}, bearer = false, management = true)
+            fun saved() = WindowsPreferencesStore(fixture.root).load().gateway.accounts.single()
+            assertEquals(403, refresh().statusCode())
+            assertFalse(saved().available)
+            assertFalse(saved().verification.orEmpty().contains("synthetic-cookie"))
+            pageNeedsVerification = false
+            val ordinary = refresh()
+            assertEquals(200, ordinary.statusCode())
+            assertEquals(true, Json.parseToJsonElement(ordinary.body())["verificationRequired"].boolean)
+            assertFalse(saved().available)
+            directoryOk = false
+            assertEquals(502, refresh("?verified=1").statusCode())
+            assertFalse(saved().available)
+            directoryOk = true
+            assertEquals(200, refresh("?verified=1").statusCode())
+            assertTrue(saved().available)
+            assertEquals(account.cooldowns, saved().cooldowns)
+            assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+        }
     }
 
     @Test fun managementCanPauseAndResumeAnAccountWithoutReplacingTheLogin(): Unit {

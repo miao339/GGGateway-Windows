@@ -248,6 +248,56 @@ class WindowsArmedReplayTest {
         assertFalse(Files.exists(fixture.root.resolve("signer-state")))
     }
 
+    @Test fun partial503IsOptInValidatedTextOnlyAndNeverFallsThrough(): Unit = http { fixture ->
+        suspend fun save(visible: String): String {
+            val rec = record()
+            val writer = fixture.store.begin(rec.id, rec.protocol, rec.request, ModelSpec(rec.model, rec.upstreamModel))
+            writer.response("test", rec.model, 1, 200)
+            writer.wrap(ByteArrayInputStream("synthetic visible round".toByteArray())).use { it.readBytes() }
+            val chunk = GenerationChunk(parts = listOf(
+                buildJsonObject { put("text", "private reasoning"); put("thought", true) },
+                buildJsonObject { put("text", visible); put("thoughtSignature", "private signature") },
+                buildJsonObject { put("functionCall", buildJsonObject { put("name", "private tool") }) }
+            ))
+            writer.chunk(chunk); writer.delivered(chunk)
+            writer.response("test", rec.model, 2, 503)
+            writer.wrap(ByteArrayInputStream("busy".toByteArray())).use { it.readBytes() }
+            writer.finish(InvocationStatus.ERROR, 503, "busy")
+            return rec.id
+        }
+        fun arm(id: String, kind: String = "text") = fixture.post("/__ggw/replay/arm", buildJsonObject {
+            put("resultId", id); put("partialText", true); put("kinds", buildJsonArray { add(kind) })
+        }, management = true)
+        val id = save("visible fragment")
+        val original = fixture.store.read(id)
+        assertFalse(original.complete)
+        assertEquals(true, fixture.store.detail(original)["partialReplayable"].boolean)
+        assertEquals(409, fixture.arm(id).statusCode())
+        assertEquals(409, arm(id, "thought").statusCode())
+        assertEquals(409, arm(save(" ")).statusCode())
+        assertEquals(200, arm(id).statusCode())
+        val result = fixture.post("/v1/chat/completions", request())
+        assertEquals(200, result.statusCode(), result.body())
+        assertEquals("true", result.headers().firstValue("X-GGW-Replay-Partial").orElse(""))
+        val body = Json.parseToJsonElement(result.body())
+        assertEquals("visible fragment", body["choices"][0]["message"]["content"].text)
+        assertEquals("length", body["choices"][0]["finish_reason"].text)
+        assertFalse(result.body().contains("private"))
+        assertEquals(0, body["usage"]["total_tokens"].integer)
+        assertEquals(200, arm(id).statusCode())
+        val stream = fixture.post("/v1/chat/completions", request(stream = true)).body()
+        assertTrue(stream.contains("visible fragment") && stream.contains("[DONE]") && !stream.contains("private"))
+        assertEquals(200, arm(id).statusCode())
+        val gemini = fixture.post("/v1beta/models/gemini-4-argon-low:generateContent", buildJsonObject {})
+        assertEquals("MAX_TOKENS", Json.parseToJsonElement(gemini.body())["candidates"][0]["finishReason"].text)
+        assertEquals(original, fixture.store.read(id))
+        assertEquals(200, arm(id).statusCode())
+        Files.writeString(fixture.root.resolve("results/$id/raw-1.bin"), "changed")
+        assertEquals(409, fixture.post("/v1/chat/completions", request()).statusCode())
+        assertEquals(409, arm(id).statusCode())
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
     @Test fun ordinaryOpenAiRequestClaimsBeforeCatalogOrSignerAndHasZeroUsage(): Unit = http { fixture ->
         val original = seed(fixture.store)
         assertEquals(200, fixture.arm(original.id).statusCode())

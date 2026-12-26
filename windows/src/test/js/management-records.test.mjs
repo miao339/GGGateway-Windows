@@ -9,7 +9,7 @@ assert.ok(script);
 const start = script.indexOf('    const liveProgress =');
 const end = script.indexOf('    function saveText(', start);
 assert.ok(start >= 0 && end > start);
-const source = script.slice(start, end);
+const source = script.match(/    function verificationLink\(\) \{[\s\S]*?\n    \}/)[0] + '\n' + script.slice(start, end);
 
 function fixture() {
   const ids = new Map(); const calls = []; const copied = []; const saved = [];
@@ -68,19 +68,19 @@ test('management script parses and the separate reader panel is removed', () => 
   assert.ok(!html.includes('选一条记录，查看完整内容'));
   assert.ok(!html.includes('id="readerEmpty"'));
 });
-test('observed, average and unknown rates remain distinguishable without inventing a rate', () => {
+test('only average rates are shown when available', () => {
   const f = fixture();
   const observed = f.context.rateIndicator({ tokensPerSecond: 16.25, rateKind: 'observed', durationMs: 5158 });
-  assert.equal(observed.children[0].textContent, '16.3 Token/s');
+  assert.equal(observed.children[0].textContent, '平均 16.3 Token/s');
   assert.equal(observed.children[2].textContent, '耗时 5.2 秒');
   assert.equal(observed.children[1].attributes['aria-hidden'], 'true');
-  assert.match(observed.children[0].title, /两次 Token 计数/);
+  assert.match(observed.children[0].title, /首次上游成功响应/);
   const average = f.context.rateIndicator({ tokensPerSecond: 8, rateKind: 'average' });
   assert.equal(average.children[0].textContent, '平均 8.0 Token/s');
   assert.equal(average.children[2].textContent, '耗时 —');
   assert.equal(f.context.rateIndicator({ durationMs: 0 }).children[2].textContent, '耗时 0.0 秒');
   assert.equal(f.context.rateIndicator({ durationMs: 720_032, rateKind: 'average', tokensPerSecond: 10.3 }).children[2].textContent, '耗时 720.0 秒');
-  assert.match(average.children[0].title, /本次请求总耗时/);
+  assert.match(average.children[0].title, /含等待/);
   for (const invalid of [undefined, null, -5, NaN, Infinity, '12']) {
     const unknown = f.context.rateIndicator({ tokensPerSecond: invalid, durationMs: invalid });
     assert.equal(unknown.children[2].textContent, '耗时 —');
@@ -93,7 +93,7 @@ test('collapsed row shows duration below rate and keeps total tokens in the expa
   const saved = { ...row(1), createdAt: '12/12 09:00', durationMs: 12_340, tokensPerSecond: 42.56, rateKind: 'observed', thoughtTokens: 77, totalTokens: 520 };
   f.state.rows = [saved]; f.context.renderRows();
   const line = f.$('recordList').children[0].children[0];
-  assert.equal(text(line), 'synthetic-model 42.6 Token/s 耗时 12.3 秒 完成 回放');
+  assert.equal(text(line), 'synthetic-model 平均 42.6 Token/s 耗时 12.3 秒 完成 HTTP 200 回放');
   const rateBlock = line.children[0].children[1];
   assert.equal(rateBlock.children[1].className, 'record-rate-divider');
   assert.equal(rateBlock.children[2].className, 'record-time');
@@ -110,10 +110,46 @@ test('collapsed row shows duration below rate and keeps total tokens in the expa
   assert.equal(f.context.thinkingLabel({ thoughtChars: 4, thoughtTokens: 7 }, true), '原生思考 4 字 / 7 Token');
   assert.equal(f.context.thinkingLabel({ thoughtChars: 0 }, true), '');
   f.state.rows = [{ ...row(2), complete: false, replayable: false }]; f.context.renderRows();
-  assert.equal(text(f.$('recordList')), 'synthetic-model — Token/s 耗时 — 失败 回放');
+  assert.equal(text(f.$('recordList')), 'synthetic-model — Token/s 耗时 — 失败 未记录 回放');
   assert.equal(f.$('record-replay-2').disabled, true);
   await f.$('record-replay-2').handlers.click();
   assert.equal(f.calls.length, 3);
+});
+test('partial 503 prompts explicitly and can only arm saved text', async () => {
+  const f = fixture();
+  const saved = { ...row(9), complete:false, replayable:false, partialReplayable:true, httpStatus:503, status:'ERROR' };
+  f.state.rows = [saved]; f.context.renderRows();
+  const button = f.$('record-replay-9');
+  assert.equal(button.textContent,'部分回放'); assert.equal(button.disabled,false);
+  f.context.window.confirm = () => false;
+  await button.handlers.click(); assert.equal(f.calls.length,0);
+  f.context.window.confirm = () => true;
+  f.reply((path) => path.endsWith('/arm') ? {state:'armed',model:saved.model,partialText:true,kinds:['text']} :
+    {...saved,native:{},views:{text:'fragment',thought:'private',tools:[{}]}});
+  await button.handlers.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1).options.body)),{resultId:'9',partialText:true,kinds:['text']});
+  assert.match(text(f.$('armedSelection')), /部分回放/);
+  await f.context.loadDetail('9');
+  assert.equal(f.$('replay-text').checked,true);
+  assert.equal(f.$('replay-thought').disabled,true);
+  assert.equal(f.$('replay-tools').disabled,true);
+  assert.match(text(f.$('replayHint')), /仅含正文/);
+});
+test('cumulative average includes first batch and keeps waiting time across rounds', () => {
+  const f = fixture();
+  const req = {id:'meter',model:'test',phase:'generating',startedAt:20000,averageStart:40000,lastGrowth:50000,generatedTokens:800};
+  f.context.renderProgress([req]);
+  const display = () => text(f.$('progressRows'));
+  assert.match(display(), /80\.0/);
+  f.advance(5000); assert.match(display(), /53\.3/);
+  f.advance(5000); assert.match(display(), /等待更新/); assert.match(display(), /10 秒无 Token 增长/);
+  assert.equal(f.context.liveMetrics(req).rate, 40);
+  f.context.renderProgress([{...req,phase:'continuing',round:2,roundStart:50000}]);
+  assert.match(display(), /等待第 2 轮 · 10 秒/);
+  f.advance(2000); assert.match(display(), /等待第 2 轮 · 12 秒/);
+  req.lastGrowth=62000; req.generatedTokens=990; f.context.renderProgress([req]);
+  assert.match(display(), /生成中/); assert.doesNotMatch(display(), /等待更新|等待第/);
+  assert.equal(f.context.liveMetrics(req).rate, 45);
 });
 test('live rows show first-output progress and elapsed time while excluding already saved records', () => {
   const f = fixture(); f.state.rows = [row(1)];
@@ -122,11 +158,18 @@ test('live rows show first-output progress and elapsed time while excluding alre
     { id: '2', model: 'waiting-model', phase: 'waiting', startedAt: 45_000 },
     { id: '3', model: 'generating-model', phase: 'generating', startedAt: 40_000, firstOutputMs: 800, thoughtTokens: 20 },
     { id: '4', model: 'saving-model', phase: 'saving', startedAt: 30_000, durationMs: 11_000 },
+    { id: '5', model: 'thinking-model', phase: 'thinking', startedAt: 45_000, thoughtTokens: 315, thinkingControl:'HIGH' },
   ]);
   assert.equal(f.$('progressPanel').hidden, false);
-  assert.equal(f.$('progressRows').children.length, 3);
+  assert.equal(f.$('progressRows').children.length, 4);
   assert.doesNotMatch(text(f.$('progressRows')), /saved-model/);
-  const [waiting, generating, saving] = f.$('progressRows').children;
+  const [waiting, generating, saving, thinking] = f.$('progressRows').children;
+  assert.match(text(thinking), /思考中/); assert.match(text(thinking), /思考 315 Token/);
+  assert.match(text(thinking), /thinking-model-High/);
+  assert.equal(f.context.modelLabel('carbon-high',{thinkingControl:'HIGH'}),'carbon-High');
+  assert.equal(f.context.modelLabel('hydrogen',{thinkingControl:'DEFAULT'}),'hydrogen-Default');
+  assert.equal(f.context.effortLabel({thinkingControl:'XHIGH'}),'Xhigh');
+  assert.equal(f.context.effortLabel({thinkingControl:'BUDGET:4096'}),'Budget4096');
   assert.match(text(waiting), /等待首字/); assert.match(text(waiting), /已用 5\.0 秒/);
   assert.match(text(generating), /首字 0\.8 秒/); assert.match(text(generating), /生成中/);
   assert.match(text(generating), /思考 20 Token/); assert.doesNotMatch(text(generating), /未收到文本/);
@@ -137,6 +180,29 @@ test('live rows show first-output progress and elapsed time while excluding alre
   f.context.stopProgress();
   assert.equal(f.$('progressPanel').hidden, true);
   assert.equal(f.timers.size, 0);
+});
+test('stop follows one live request across updates and never targets a replacement or saved result', async () => {
+  const f = fixture();
+  const target = {id:'a', model:'carbon', phase:'waiting', stopKey:'only-a'};
+  const second = {id:'b', model:'carbon', phase:'generating', stopKey:'only-b'};
+  const saving = {id:'c', model:'carbon', phase:'saving'};
+  const buttons = () => f.$('progressRows').children.flatMap(el => el.children[1].children.filter(c => c.tag === 'button'));
+  f.context.renderProgress([target,second,saving]);
+  assert.equal(buttons().length, 2);
+  const first = buttons()[0];
+  f.context.renderProgress([{...target,phase:'thinking'},second,saving]);
+  assert.equal(buttons()[0],first);
+  f.reply(() => ({stopping:true}));
+  await Promise.all([first.handlers.click(), first.handlers.click()]);
+  assert.equal(f.calls.length,1);
+  assert.equal(f.calls[0].path,'/__ggw/progress/stop');
+  assert.equal(f.calls[0].options.method,'POST');
+  assert.equal(f.calls[0].options.body.key,'only-a');
+  f.context.renderProgress([second,{...target,stopKey:null,phase:'stopping',lastGrowth:1},saving]);
+  assert.match(text(f.$('progressRows')), /停止中/);
+  assert.equal(buttons().length,1);
+  assert.notEqual(buttons()[0],first);
+  assert.equal(buttons()[0].disabled,false);
 });
 test('one progress watcher reuses the cursor and stopping it aborts only the local pending read', async () => {
   const f = fixture();
@@ -210,36 +276,59 @@ test('details expand directly below their own row and clicking again collapses t
   assert.equal(f.$('readerDetail').hidden, false); assert.equal(f.$('resultContent').textContent, 'synthetic response');
   await f.context.loadDetail('1'); assert.equal(f.state.selectedId, null); assert.equal(f.calls.length, 1);
 });
-test('upstream rounds are toned independently without recoloring real warnings', async () => {
+test('successful records omit old failed attempts and keep independent archive warnings', async () => {
   const f = fixture(); f.state.rows = [row(1), row(2)];
-  const success = { round: 2, httpStatus: 200, localNote: 'delivered' };
-  f.reply(() => ({ ...row(1), native: {}, views: { text: 'hello' }, warning: 'separate warning',
-    upstreamResponses: [
-      { round: 1, httpStatus: 503, localNote: 'unavailable' }, success,
-      { ...success, round: 3, googleError: { status: 'ERROR' } },
-      { round: 4, localNote: 'unknown' }, { round: 5, httpStatus: 200 },
-    ] }));
+  const attempts = [{round:1,httpStatus:429,googleError:{message:'previous failure'}}, {round:2,httpStatus:200,localNote:'delivered'}];
+  f.reply(() => ({ ...row(1), native:{}, views:{text:'hello'}, upstreamResponses:attempts }));
   await f.context.loadDetail('1');
-  const notices = f.$('resultAttempts').children;
-  assert.deepEqual(notices.map(n => n.dataset.kind), ['error', 'ok', 'error', 'warning']);
-  assert.match(notices[1].textContent, /HTTP 200：delivered/);
-  assert.equal(f.$('resultWarning').textContent, 'separate warning');
-  f.reply(() => ({ ...row(2), native: {}, views: {}, complete: false, upstreamResponses: [success] }));
+  assert.equal(f.$('resultWarning').hidden,true);
+  assert.doesNotMatch(text(f.$('readerDetail')), /previous failure|delivered/);
+  f.reply(() => ({ ...row(2), native:{}, views:{}, warning:'separate warning', upstreamResponses:attempts }));
   await f.context.loadDetail('2');
-  assert.equal(f.$('resultAttempts').children[0].dataset.kind, 'warning');
-  assert.equal(f.$('resultWarning').hidden, false);
+  assert.equal(f.$('resultWarning').textContent,'separate warning');
 });
-test('Google original error and local supplement both indicate the actual error', async () => {
+test('503 appears once with the Google original and Chinese in a single box', async () => {
   const f = fixture(); f.state.rows = [row(1)];
-  f.reply(() => ({ ...row(1), complete: false, warning: 'synthetic local supplement',
-    googleError: { httpStatus: 403, status: 'PERMISSION_DENIED', message: 'synthetic original Google text', source: 'current' },
-    native: {}, views: { text: '' } }));
+  const message = 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.';
+  const googleError = {httpStatus:503, status:'UNAVAILABLE', message};
+  f.reply(() => ({ ...row(1), complete:false, httpStatus:503, googleError, warning:message,
+    upstreamResponses:[{round:1,httpStatus:503,localNote:'HIGH_DEMAND',googleError}], native:{}, views:{} }));
   await f.context.loadDetail('1');
-  assert.equal(f.$('resultGoogleError').hidden, false);
-  assert.match(f.$('resultGoogleError').textContent, /HTTP 403 · PERMISSION_DENIED/);
-  assert.match(f.$('resultGoogleError').textContent, /synthetic original Google text/);
-  assert.equal(f.$('resultWarning').dataset.kind, 'error');
-  assert.equal(f.$('resultWarning').textContent, '这是未完成记录，可能只包含残片，不能完整取回。\nsynthetic local supplement');
+  const box = f.$('resultWarning');
+  assert.equal(box.hidden,false); assert.equal(box.dataset.kind,'error');
+  assert.deepEqual(box.children.map(n=>n.textContent),['Google · HTTP 503 · UNAVAILABLE',message,'当前模型请求量很大。高峰通常只持续一段时间，请稍后重试。']);
+  const shown = text(f.$('readerDetail'));
+  assert.equal(shown.split(message).length,2);
+  assert.doesNotMatch(shown,/HIGH_DEMAND|上游第|网关 HTTP|记录未完成/);
+  assert.equal(f.state.detail.upstreamResponses[0].localNote,'HIGH_DEMAND');
+});
+test('last upstream failure wins, never mislabel a successful transport or private warning as the original', async () => {
+  const f = fixture(); f.state.rows = [row(1)];
+  const original = {httpStatus:200,status:'UNAUTHENTICATED',localStatus:401,message:'Request is missing required authentication credential.'};
+  f.reply(() => ({ ...row(1), complete:false, httpStatus:401, warning:'local duplicate',
+    upstreamResponses:[{httpStatus:429,googleError:{message:'older'}},{httpStatus:200,googleError:original}], native:{},views:{} }));
+  await f.context.loadDetail('1');
+  const out = text(f.$('resultWarning'));
+  assert.match(out,/UNAUTHENTICATED.*Request is missing.*缺少有效的身份凭据/);
+  assert.doesNotMatch(out,/HTTP 200|older|local duplicate|需要重新登录/);
+});
+test('cache labels reflect upper bound, missing data and reported counts', () => {
+  const f=fixture(), label=f.context.cacheLabel;
+  assert.equal(label({}), ''); assert.equal(label({inputTokens:0}), '');
+  assert.match(label({inputTokens:170235,cacheTokens:168188}),/168188 Token（98.8%）/);
+  assert.match(label({inputTokens:12}),/未报告/);
+  assert.match(label({inputTokens:12,cacheTokens:0}),/0.0%/);
+  assert.match(label({inputTokens:12,cacheTokens:15}),/未报告/);
+});
+test('historical verification records offer only the official link, even with an unexpected URL in the error', async () => {
+  const f = fixture(); f.state.rows = [row(1)];
+  f.reply(() => ({ ...row(1), complete: false, httpStatus: 403, googleError: {
+    httpStatus: 403, message: 'Your account must be verified before it can continue using the Gemini API. https://unexpected.invalid'
+  }, native: {}, views: { text: '' } }));
+  await f.context.loadDetail('1');
+  const warning = f.$('resultWarning');
+  assert.match(text(warning), /先完成验证.*Gemini API/);
+  assert.equal(warning.children.at(-1).href, 'https://aistudio.google.com/verify-account');
 });
 test('the reader sends only checked content from its current record regardless of the view', async () => {
   const f = fixture(); f.state.rows = [row(1), row(2)];
@@ -654,4 +743,21 @@ test('hiding and reopening cannot let an older diagnostic read unlock or replace
   pending[1]({ records: [], page: 1, totalPages: 1, version: 'v2' }); await next;
   assert.equal(f.state.diagnosticsVersion, 'v2');
   assert.equal(f.$('diagnosticsRefresh').disabled, false); assert.equal(f.timers.size, 0);
+});
+
+test('one reason per final outcome, including resets, local stops and previous errors', () => {
+  const f = fixture();
+  f.state.rows = [row(1), { ...row(2), complete: false, httpStatus: 502 }, { ...row(3), complete: false, httpStatus: 503 }];
+  f.context.renderRows();
+  assert.match(text(f.$('recordList')), /完成 HTTP 200.*失败 HTTP 502.*失败 HTTP 503/);
+  const info = f.context.failureInfo;
+  const cancel = info({httpStatus:502, warning:'Google 上游主动取消了本次请求（stream was reset: CANCEL）'});
+  assert.equal(cancel.original,'stream was reset: CANCEL'); assert.match(cancel.reason,/无法确定/);
+  assert.match(info({httpStatus:502, warning:'Go signer rejected proof.mint'}).reason, /本地签名组件拒绝/);
+  const limit=info({httpStatus:502,googleError:{httpStatus:429}});
+  assert.match(limit.title,/HTTP 429/); assert.doesNotMatch(limit.title,/502/);
+  assert.match(info({httpStatus:403,googleError:{httpStatus:403,source:'previous'}}).title,/上次错误/);
+  const manual=info({httpStatus:499,warning:'用户已停止上游生成。',upstreamResponses:[{httpStatus:503,googleError:{message:'prior error'}}]});
+  assert.equal(manual.original,'用户已停止上游生成。'); assert.equal(manual.reason,'');
+  assert.doesNotMatch(manual.title,/Google|503/);
 });

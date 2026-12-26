@@ -2,6 +2,7 @@ package com.gggateway.windows.runtime
 
 import com.gggateway.gateway.Account
 import com.gggateway.gateway.AccountCookieSource
+import com.gggateway.gateway.Cooldown
 import com.gggateway.gateway.CookieSeed
 import com.gggateway.gateway.Playground
 import com.gggateway.gateway.WaaCookieBridge
@@ -99,7 +100,8 @@ class WindowsSessionPersistenceTest {
 
     @Test fun expiredMetadataRefreshKeepsIdentityAndRejectsAnOlderPendingReply(): Unit = runBlocking {
         var directoryCalls = 0
-        val source = account.copy(loginRequired = true, verification = "invented-old-verification", successes = 4)
+        val source = account.copy(loginRequired = true, verification = "invented-old-verification", successes = 4,
+            cooldowns = mapOf("gemini-4-carbon" to Cooldown(System.currentTimeMillis() + 60_000, "HTTP 429")))
         fixture(expired = true, source = source, metadata = { authUser, agent, bridge ->
             assertEquals(2, authUser); assertEquals(EXPECTED_FIREFOX_USER_AGENT, agent)
             assertTrue(bridge.cookiesFor(Playground.chatUrl(2)).contains("LOCAL=invented-two"))
@@ -117,7 +119,9 @@ class WindowsSessionPersistenceTest {
             assertEquals(source.id, fresh.id); assertEquals(source.profileId, fresh.profileId)
             assertEquals(source.label, fresh.label); assertFalse(fresh.enabled)
             assertEquals(4, fresh.successes); assertTrue(fresh.signedIn)
-            assertFalse(fresh.loginRequired); assertEquals(null, fresh.verification)
+            assertFalse(fresh.loginRequired); assertEquals(source.verification, fresh.verification)
+            assertEquals(source.cooldowns, fresh.cooldowns)
+            assertEquals(source.cooldownClearedAt, fresh.cooldownClearedAt)
             assertEquals(3, fresh.authUser); assertTrue(fresh.revision != source.revision)
             assertEquals(false, runtime.materialStore.isExpired(account.id))
             assertFalse(runtime.materialStore.isEditing(account.id))
@@ -129,6 +133,43 @@ class WindowsSessionPersistenceTest {
             assertEquals(fresh.revision, saved.revision)
             assertEquals(EXPECTED_FIREFOX_USER_AGENT, saved.userAgent)
             assertEquals(1, directoryCalls)
+        }
+    }
+
+    @Test fun refreshCannotReplaceAStoredOwnerWithAnotherAccount(): Unit = runBlocking {
+        val original = account.copy(email = "original@example.invalid")
+        fixture(source = original, directory = { _, _ -> error("no directory after mismatched owner") }) { root, runtime ->
+            val failure = assertFailsWith<WindowsAccountBootstrapException> { runtime.refreshAccount(original.id) }
+            assertEquals("ACCOUNT_IDENTITY_MISMATCH", failure.code)
+            assertFalse(runtime.materialStore.isEditing(original.id))
+            assertEquals(original, WindowsPreferencesStore(root).load().gateway.accounts.single())
+            assertEquals(original, runtime.state.account(original.id))
+        }
+    }
+
+    @Test fun expiredLastCookieDoesNotResurrectOrBreakOtherAccountsAtRestart(): Unit = runBlocking {
+        val source = account.copy(storedCookies = account.storedCookies.take(1))
+        fixture(source = source) { root, runtime ->
+            runtime.sessions.acceptCookies(source.id, source.revision, Playground.RPC,
+                listOf("SAPISID=; Domain=google.com; Path=/; Max-Age=0; Secure"), true)
+            val saved = WindowsPreferencesStore(root).load()
+            assertTrue(saved.gateway.accounts.single().loginRequired)
+            assertTrue(saved.gateway.accounts.single().storedCookies.isEmpty())
+            runtime.close()
+            val other = account.copy(id = "unaffected", profileId = "unaffected")
+            WindowsPreferencesStore(root).save(saved.copy(gateway = saved.gateway.copy(accounts = saved.gateway.accounts + other),
+                materials = saved.materials + saved.materials.single().copy(accountId = other.id)))
+            val reopened = WindowsRuntime(root)
+            try {
+                reopened.start()
+                assertTrue(reopened.state.account(source.id)!!.loginRequired)
+                assertFalse(reopened.materialStore.supportsAccount(source))
+                assertTrue(reopened.materialStore.supportsAccount(other))
+                assertEquals(other, reopened.state.account(other.id))
+                assertEquals("ACCOUNT_LOGIN_REQUIRED", assertFailsWith<WindowsAccountBootstrapException> {
+                    reopened.refreshAccount(source.id)
+                }.code)
+            } finally { reopened.close() }
         }
     }
 

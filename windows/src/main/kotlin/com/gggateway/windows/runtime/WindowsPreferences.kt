@@ -101,6 +101,10 @@ internal data class WindowsPreferences(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val replayTavernPort: Int? = 8_008,
+    // Optional local monitor actions require separate, explicit permission even on upgrades.
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val monitorPort: Int? = null,
 ) {
     override fun toString(): String = "WindowsPreferences(redacted)"
 }
@@ -189,6 +193,7 @@ internal class WindowsPreferencesStore(root: Path) {
 private fun validatePreferences(preferences: WindowsPreferences) {
     preferences.config.validate()
     preferences.replayTavernPort?.let { preferenceCheck(it in 1..65_535) }
+    preferences.monitorPort?.let { preferenceCheck(it in 1..65_535) }
     preferenceCheck(preferences.visibleModels?.all(WindowsModelSelection::isAllowedId) != false)
     preferences.regionGoogleError?.let { error ->
         preferenceCheck(error.message.length <= 1024 && (error.message.isNotBlank() || error.httpStatus != null || error.status != null))

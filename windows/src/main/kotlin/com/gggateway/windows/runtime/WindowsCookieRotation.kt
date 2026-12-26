@@ -37,6 +37,14 @@ internal fun rotationCookieHeader(cookies: List<CookieSeed>, nowMillis: Long): S
         CookieImport.parseHeader(header).any { (name, _) -> name in rotationSeedNames }
     }
 
+/** Coarse status for the local dashboard. Never expose cookie names, values or URLs. */
+internal fun rotationReadiness(cookies: List<CookieSeed>, nowMillis: Long): String = when {
+    cookies.none { it.name in rotationSeedNames } -> "missing"
+    cookies.none { it.name in rotationSeedNames && (it.expires == null || it.expires > nowMillis / 1_000) } -> "expired"
+    rotationCookieHeader(cookies, nowMillis) == null -> "scope"
+    else -> "ready"
+}
+
 internal sealed interface WindowsCookieRotationResult {
     data object Skipped : WindowsCookieRotationResult
     data class Updated(val headers: List<String>) : WindowsCookieRotationResult {

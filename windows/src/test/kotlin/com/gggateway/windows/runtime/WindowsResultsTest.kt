@@ -23,6 +23,24 @@ import kotlin.test.assertTrue
 
 /** Temporary directories and invented raw bytes only; no models, sockets, accounts or real archive. */
 class WindowsResultsTest {
+    @Test fun unchangedSystemMessagesKeepStableContentAcrossConversions() {
+        val model = ModelSpec(MODEL, CatalogModel("synthetic-model"))
+        fun converted(user: String, system: String = "fixed instructions"): JsonObject {
+            val input = buildJsonObject {
+                put("messages", buildJsonArray {
+                    add(buildJsonObject { put("role", "system"); put("content", system) })
+                    add(buildJsonObject { put("role", "user"); put("content", user) })
+                })
+            }
+            return RequestConversion.gemini(ApiProtocol.OPENAI, input, model, ThoughtSignatures())
+        }
+        val first = converted("one")
+        assertEquals(WireEncoder.encode(first, model.model.name), WireEncoder.encode(converted("one"), model.model.name))
+        assertNotNull(first["systemInstruction"])
+        assertEquals(first["systemInstruction"], converted("two")["systemInstruction"])
+        assertTrue(first["systemInstruction"] != converted("two", "updated instructions")["systemInstruction"])
+    }
+
     @Test fun rawUpstreamRoundsKeepTheirOwnLocalHandlingNotesInTheVisibleDetail(): Unit = runBlocking {
         temporary { root ->
             val store = WindowsResultStore(root)
@@ -103,29 +121,33 @@ class WindowsResultsTest {
             val details = restored.detail(timed)
             assertEquals(2_000L, details["durationMs"].long)
             assertEquals(500L, details["firstOutputMs"].long)
-            assertEquals(17.5, details["tokensPerSecond"]!!.jsonPrimitive.double)
-            assertEquals("observed", details["rateKind"].text)
+            assertEquals(80000.0 / 1500, details["tokensPerSecond"]!!.jsonPrimitive.double)
+            assertEquals("average", details["rateKind"].text)
         }
     }
 
     @Test fun tokenUsageKeepsHiddenThoughtCountsAndLabelsAverageRates(): Unit = runBlocking {
         temporary { root ->
             val store = WindowsResultStore(root)
-            val chunk = success.copy(usage = Usage(input = 350, output = 80, thoughts = 20, total = 450))
-            val measured = save(store, chunks = listOf(chunk), timing = WindowsResultTiming(2_000, 500, 17.5))
+            val chunk = success.copy(usage = Usage(input = 350, output = 80, cached = 210, thoughts = 20, total = 450))
+            val measured = save(store, chunks = listOf(chunk), timing = WindowsResultTiming(2_000, 500, responseMs = 400))
             val average = save(store, chunks = listOf(chunk), timing = WindowsResultTiming(2_000, 500))
             val noUsage = save(store, timing = WindowsResultTiming(2_000, 500))
             val historical = save(store, chunks = listOf(chunk))
             val measuredRow = store.detail(measured)
-            assertEquals(17.5, measuredRow["tokensPerSecond"]!!.jsonPrimitive.double)
-            assertEquals("observed", measuredRow["rateKind"].text)
+            assertEquals(62.5, measuredRow["tokensPerSecond"]!!.jsonPrimitive.double)
+            assertEquals("average", measuredRow["rateKind"].text)
             val averageRow = store.detail(average)
             assertEquals(450L, averageRow["totalTokens"].long)
+            assertEquals(350L, averageRow["inputTokens"].long)
+            assertEquals(210L, averageRow["cacheTokens"].long)
+            assertNull(store.detail(noUsage)["cacheTokens"])
+            assertNull(store.detail(noUsage)["inputTokens"])
             assertEquals(80L, averageRow["outputTokens"].long)
             assertEquals(20L, averageRow["thoughtTokens"].long)
             assertEquals(0, averageRow["thoughtChars"].integer)
             assertEquals("", WindowsResultStore.views(average.native)["thought"].text)
-            assertEquals(50.0, averageRow["tokensPerSecond"]!!.jsonPrimitive.double)
+            assertEquals(100000.0 / 1500, averageRow["tokensPerSecond"]!!.jsonPrimitive.double)
             assertEquals("average", averageRow["rateKind"].text)
             assertNull(store.detail(noUsage)["totalTokens"])
             assertNull(store.detail(noUsage)["tokensPerSecond"])

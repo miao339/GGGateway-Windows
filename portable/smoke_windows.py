@@ -39,6 +39,10 @@ def exercise(archive_path):
             package.extractall(destination)
         app = destination / "GGGateway-2333"
         ensure(not (app / "data").exists(), "Bundle contains existing data")
+        extension = app / "gggateway-monitor"
+        manifest = json.loads((extension / "manifest.json").read_text(encoding="utf-8"))
+        script = (extension / "index.js").read_text(encoding="utf-8")
+        ensure(manifest["js"] == "index.js" and BASE in script, "Monitor entry or address is incorrect")
         # 用户解压即可用：签名组件必须在包里，且能正常回答 --check。
         signer = app / "bin" / "waa-signer.exe"
         ensure(signer.is_file(), "Bundle is missing bin/waa-signer.exe")
@@ -100,6 +104,7 @@ def exercise_launchers(work, app):
             status = json.loads(read("/__ggw/status"))
             ensure(status["phase"] == "RUNNING" and status["baseUrl"] == BASE + "/v1", "Incorrect service address or phase")
             ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")
+            ensure(status["monitorPort"] is None and 'id="monitorPanel"' in page, "Unexpected monitor setup")
             results = json.loads(read("/__ggw/results?page=1"))
             ensure(results["total"] == 0 and results["pageSize"] == 10, "Unexpected initial history")
             ensure(results["maxStorageBytes"] == 100_000_000, "Unexpected record limit")

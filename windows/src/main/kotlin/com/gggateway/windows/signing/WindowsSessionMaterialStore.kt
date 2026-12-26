@@ -163,7 +163,10 @@ internal class WindowsSessionMaterialStore(
         val context = currentCoroutineContext()
         synchronized(lock) {
             val current = available(accountId, allowOffline, expectedRevision)
-            val next = current.copy(cookies = AccountCookieJar.accept(current.cookies, url, supplied))
+            // Empty values cannot round-trip through the persisted store. Respect
+            // deletions without retaining a stale value or writing an invalid entry.
+            val merged = AccountCookieJar.accept(current.cookies, url, supplied).filterNot { it.content.isEmpty() }
+            val next = current.copy(cookies = merged)
             commit(current, next, context, allowOffline)
         }
     }

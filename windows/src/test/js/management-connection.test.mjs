@@ -60,6 +60,29 @@ function fixture() {
   };
 }
 
+test('monitor access is opt-in, independent of replay and revocable without a key', async () => {
+  const f = fixture();
+  f.context.state = {}; f.context.location.port = '2333';
+  vm.runInContext(html.split('// monitor-access:start')[1].split('// monitor-access:end')[0], f.context);
+  const input = f.$('monitorPort');
+  f.context.showMonitorPort(null);
+  assert.equal(f.$('monitorOff').disabled, true);
+  const submit = () => f.$('monitorForm').handlers.submit({ preventDefault() {} });
+  for (const port of ['2333', '', '65536', '-1', '123.4', 'garbage']) { input.value = port; await submit(); }
+  assert.equal(f.requests.length, 0);
+  input.value = '8123'; input.handlers.input(); f.context.showMonitorPort(null);
+  assert.equal(input.value, '8123');
+  f.respond(async (_path, options) => options.body);
+  await submit();
+  assert.equal(f.requests[0].path, '/__ggw/connection/monitor-port');
+  assert.equal(f.requests[0].options.body.port, 8123);
+  assert.match(f.$('monitorStatus').textContent, /已允许.*8123/);
+  await f.click('monitorOff');
+  assert.equal(f.requests[1].options.body.port, null);
+  assert.match(f.$('monitorStatus').textContent, /未开启/);
+  assert.equal(input.value, '');
+});
+
 test('the address uses the page or status URL and opening the panel does not fetch a key', async () => {
   const f = fixture();
   assert.doesNotMatch(html, /18765|本地候选版/);

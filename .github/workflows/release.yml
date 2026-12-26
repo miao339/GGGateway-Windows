@@ -8,7 +8,7 @@ on:
       ref:
         description: Existing release tag to build
         required: true
-        default: v0.4.1
+        default: v0.4.2
 
 permissions:
   contents: read
@@ -57,6 +57,8 @@ jobs:
 
       - name: Test the management page
         run: |
+          node --check integrations/gggateway-monitor/index.js
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $tests = Get-ChildItem windows/src/test/js/*.test.mjs
           node --test $tests.FullName
 

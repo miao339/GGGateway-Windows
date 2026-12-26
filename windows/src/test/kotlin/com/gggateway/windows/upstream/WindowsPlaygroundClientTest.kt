@@ -56,6 +56,21 @@ import kotlin.test.assertTrue
 
 /** Only synthetic material and loopback RPC. No real signer or Google request is used. */
 class WindowsPlaygroundClientTest {
+    @Test fun monitorReportsControlsMatchingActualLoopbackRequests(): Unit = runBlocking {
+        fixture { service ->
+            service.reply = { exchange, _ -> respond(exchange, 200, batch(frame("synthetic success", 1))) }
+            val observed = CopyOnWriteArrayList<String>()
+            val observer = object : WindowsGenerationObserver {
+                override fun thinkingControl(control: String) { observed += control }
+            }
+            service.generate(HYDROGEN, thinking = "high", observer = observer)
+            service.generate(HYDROGEN, observer = observer)
+            service.generate(HYDROGEN, thinking = "low", observer = observer)
+            assertEquals(listOf("HIGH", "DEFAULT", "LOW"), observed.toList())
+            assertEquals(listOf(3, null, 1), service.received.map { it.body[WireEncoder.CONFIG][16][3].integer })
+        }
+    }
+
     @Test fun explicit429UsesTheNextEligibleCredentialForTheSameModel(): Unit = runBlocking {
         fixture { service ->
             service.reply = { exchange, received ->
@@ -243,6 +258,31 @@ class WindowsPlaygroundClientTest {
             assertEquals(listOf("A"), service.received.map { it.accountId })
             assertEquals(1, service.signRequests.size)
             assertTrue(service.metadataPaths.isEmpty())
+            val a = service.state.account("A")!!
+            assertTrue(service.client.generationAuthFailed(a))
+            assertTrue(a.available)
+            assertFalse(a.loginRequired)
+            assertFalse(service.client.generationAuthFailed(service.state.account("B")!!))
+            assertFalse(service.client.generationAuthFailed(a.copy(revision = "new-revision")))
+            assertTrue(service.client.refresh("A"))
+            assertTrue(service.client.generationAuthFailed(service.state.account("A")!!))
+            assertEquals(1, service.received.size)
+            service.reply = { exchange, _ -> respond(exchange, 200, batch(frame("synthetic success", 1))) }
+            service.generate()
+            assertEquals(listOf("A", "A"), service.received.map { it.accountId })
+            assertFalse(service.client.generationAuthFailed(service.state.account("A")!!))
+        }
+    }
+
+    @Test fun directoryAndTierSuccessDoNotClearConfirmedLoginFailure(): Unit = runBlocking {
+        fixture { service ->
+            service.state.updateAccount("A") { it.copy(loginRequired = true) }
+            service.client.probeTier("A")
+            assertTrue(service.state.account("A")!!.loginRequired)
+            service.client.refresh("A")
+            assertTrue(service.state.account("A")!!.loginRequired)
+            assertFalse(service.client.generationAuthFailed(service.state.account("A")!!))
+            assertTrue(service.received.isEmpty())
         }
     }
 
@@ -407,11 +447,13 @@ class WindowsPlaygroundClientTest {
     }
 
     private class ArchiveProbe(val store: WindowsResultStore) : WindowsGatewayHooks {
+        lateinit var generation: kotlinx.coroutines.Job
         private lateinit var writer: WindowsResultStore.Writer
         val finished = CompletableDeferred<WindowsResultRecord>()
         override suspend fun route(call: io.ktor.server.application.ApplicationCall) = false
         override suspend fun begin(id: String, protocol: ApiProtocol, request: JsonObject, spec: ModelSpec): kotlin.coroutines.CoroutineContext {
             writer = store.begin(id, protocol, request, spec)
+            generation = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!
             return WindowsGenerationObservation(writer)
         }
         override suspend fun finish(record: InvocationRecord, code: Int, error: String?) {
@@ -422,7 +464,7 @@ class WindowsPlaygroundClientTest {
     /** A real loopback client closes against CIO while the single synthetic RPC is blocked. */
     private suspend fun exerciseChatClose(
         ageMs: Long, stream: Boolean, buffered: Boolean = false, afterFrame: Boolean = false,
-        truncated: Boolean = false, stop: Boolean = false,
+        truncated: Boolean = false, stop: Boolean = false, manual: Boolean = false, keepConnected: Boolean = false,
     ) = fixture { service ->
         val root = Files.createTempDirectory("ggw-peer-archive-")
         val now = AtomicLong(100_000L)
@@ -460,18 +502,30 @@ class WindowsPlaygroundClientTest {
                         while (true) if (assertNotNull(reader.readLine()).contains(marker)) break
                     }
                     now.set(100_000L + ageMs)
+                    if (keepConnected) {
+                        check(manual)
+                        probe.generation.cancel(com.gggateway.windows.runtime.ManualGenerationStop())
+                        withTimeout(4_000L) { probe.finished.await() }
+                    }
                 }
+                if (keepConnected) return@withGateway
                 assertTrue(observed.await(5, TimeUnit.SECONDS), "peer close was not detected")
                 if (ageMs > 5_000L) {
                     assertFalse(probe.finished.isCompleted)
-                    if (!stop) release.countDown()
+                    if (manual) probe.generation.cancel(com.gggateway.windows.runtime.ManualGenerationStop())
+                    else if (!stop) release.countDown()
                 }
                 if (!stop) withTimeout(7_000L) { probe.finished.await() }
             }
             val record = withTimeout(3_000L) { probe.finished.await() }
             assertEquals(1, service.received.size)
             val replay = WindowsArmedReplay(probe.store::read, probe.store::requireReplayable)
-            if (ageMs <= 5_000L || truncated || stop) {
+            if (manual) {
+                assertFalse(record.complete)
+                assertEquals(499,record.httpStatus)
+                assertEquals(com.gggateway.windows.runtime.MANUAL_STOP_REASON,record.warning)
+                assertEquals(1L,release.count)
+            } else if (ageMs <= 5_000L || truncated || stop) {
                 assertFalse(record.complete)
                 assertTrue(record.status != InvocationStatus.SUCCESS.name)
                 if (ageMs <= 5_000L) assertEquals(499, record.httpStatus)
@@ -489,6 +543,38 @@ class WindowsPlaygroundClientTest {
             release.countDown()
             probe.store.close()
             root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test fun manualStopDuringLiveStream(): Unit = runBlocking { exerciseChatClose(6_000, true, afterFrame = true, manual = true, keepConnected = true) }
+    @Test fun manualStopDuringLiveBufferedStream(): Unit = runBlocking { exerciseChatClose(6_000, true, buffered = true, afterFrame = true, manual = true, keepConnected = true) }
+    @Test fun manualStopReachesDetachedStream(): Unit = runBlocking { exerciseChatClose(5_001, true, afterFrame = true, manual = true) }
+    @Test fun manualStopReachesDetachedBufferedStream(): Unit = runBlocking { exerciseChatClose(5_001, true, buffered = true, afterFrame = true, manual = true) }
+    @Test fun manualStopBeforeAnyUpstreamResponse(): Unit = runBlocking {
+        fixture { service ->
+            val root = Files.createTempDirectory("gg-stop-before-response-")
+            val probe = ArchiveProbe(WindowsResultStore(root))
+            val reached = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            service.reply = { exchange, _ ->
+                reached.countDown()
+                release.await(12,TimeUnit.SECONDS)
+                exchange.close()
+            }
+            try {
+                service.withGateway(hooks = probe) { port,key ->
+                    val req = java.net.http.HttpRequest.newBuilder(java.net.URI("http://127.0.0.1:$port/v1/chat/completions"))
+                        .header("Authorization","Bearer $key").header("Content-Type","application/json")
+                        .POST(java.net.http.HttpRequest.BodyPublishers.ofString("""{"model":"pg-$ARGON","messages":[{"role":"user","content":"synthetic"}]}""")).build()
+                    val future = java.net.http.HttpClient.newHttpClient().sendAsync(req,java.net.http.HttpResponse.BodyHandlers.ofString())
+                    assertTrue(reached.await(5,TimeUnit.SECONDS))
+                    probe.generation.cancel(com.gggateway.windows.runtime.ManualGenerationStop())
+                    assertEquals(499,future.get(5,TimeUnit.SECONDS).statusCode())
+                    val record = withTimeout(3000) { probe.finished.await() }
+                    assertEquals(com.gggateway.windows.runtime.MANUAL_STOP_REASON,record.warning)
+                    assertEquals(1,service.received.size)
+                }
+            } finally { release.countDown(); probe.store.close(); root.toFile().deleteRecursively() }
         }
     }
 

@@ -33,6 +33,28 @@ class WindowsAccountMaintenanceTest {
     private val beta = account("beta", 2, AccountTier.FREE)
 
     @Test
+    fun noRotationMaterialMeansLocalSkipsOnlyAndARefreshCannotChangeTheSchedule() = runBlocking {
+        val clock = TestClock()
+        val initial = clock.now - minute
+        val noSeed = alpha.copy(storedCookies = alpha.storedCookies.take(1))
+        fixture(clock, listOf(noSeed, beta), lastRotationAt = { initial },
+            rotate = { fail("must not send a rotation") }, metadata = { index, _, _ ->
+                WaaPageMetadata("synthetic-key", beta.email, index, Playground.chatUrl(index))
+            }) { root, runtime ->
+            runtime.maintainAccountsOnce()
+            assertEquals(1L, runtime.accountMaintenance.skippedNoSeed)
+            assertTrue(runtime.refreshAccount(beta.id))
+            val saved = WindowsPreferencesStore(root).load()
+            assertEquals(initial, saved.materials.single { it.accountId == beta.id }.lastCookieRotationAt)
+            assertEquals(beta.storedCookies, saved.gateway.accounts.single { it.id == beta.id }.storedCookies)
+            runtime.maintainAccountsOnce()
+            assertEquals(2L, runtime.accountMaintenance.skippedNoSeed)
+            assertEquals(0L, runtime.accountMaintenance.rotationsSucceeded)
+            assertEquals(0L, runtime.accountMaintenance.failures)
+        }
+    }
+
+    @Test
     fun independentAccountsKeepSeparateCookiesAndRotationIntervals() = runBlocking {
         val clock = TestClock()
         val firstRunAt = clock.now

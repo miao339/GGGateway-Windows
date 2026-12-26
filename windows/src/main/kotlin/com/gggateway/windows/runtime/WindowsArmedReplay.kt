@@ -28,6 +28,7 @@ internal class WindowsArmedReplay(
 
         fun metadata() = buildJsonObject {
             put("deliveryId", deliveryId); put("resultId", record.id); put("model", record.model)
+            if (!record.complete) put("partialText", true)
             selection?.let { put("kinds", JsonArray(it.kinds.map(::JsonPrimitive))) }
         }
     }
@@ -58,19 +59,35 @@ internal class WindowsArmedReplay(
     // The generic status route also serves non-management clients. Do not expose
     // the local progress stream or its delivery IDs there.
     fun status(): JsonObject = JsonObject(progress.value.filterKeys {
-        it == "state" || it == "oneShot" || it == "resultId" || it == "model" || it == "kinds"
+        it == "state" || it == "oneShot" || it == "resultId" || it == "model" || it == "kinds" || it == "partialText"
     })
 
-    fun arm(resultId: String, kinds: JsonElement? = null): JsonObject {
+    fun arm(resultId: String, kinds: JsonElement? = null, partialText: Boolean = false, idleRevision: Long? = null): JsonObject {
         val selection = WindowsReplayParts.parse(kinds)
         val record = readRecord(resultId)
-        requireComplete(record)
+        if (partialText) {
+            if (selection?.kinds != setOf("text") || !record.hasPartialText())
+                throw GatewayFailure(409, "只有已保存正文的 503 记录可部分回放。")
+        } else requireComplete(record)
         validateRecord(record)
-        val next = Armed(record, selection, selection?.select(record.native) ?: record.native)
-        return synchronized(lock) { armed = next; publish() }
+        val payload = if (partialText) {
+            // Emit only literal visible text. Preserve truncation in the protocol, never
+            // fabricate a successful STOP or reuse signatures from a partial tool call.
+            val text = WindowsResultStore.views(record.native)["text"].text.orEmpty()
+            GenerationChunk(parts = listOf(buildJsonObject { put("text", text) }), finish = "MAX_TOKENS", usage = Usage()).gemini()
+        } else selection?.select(record.native) ?: record.native
+        val next = Armed(record, selection, payload)
+        return synchronized(lock) {
+            if (idleRevision != null && (idleRevision != revision || armed != null || sending.isNotEmpty()))
+                throw GatewayFailure(409, "回放状态已经改变，请刷新。")
+            armed = next
+            publish()
+        }
     }
 
-    fun cancel(): JsonObject = synchronized(lock) {
+    fun cancel(expectedDelivery: String? = null): JsonObject = synchronized(lock) {
+        if (expectedDelivery != null && armed?.deliveryId != expectedDelivery)
+            throw GatewayFailure(409, "该次回放已变更或被领取。")
         if (armed == null) return progress.value
         armed = null
         publish()
@@ -88,7 +105,8 @@ internal class WindowsArmedReplay(
 
     private fun checkCurrent(selected: Armed) {
         val record = readRecord(selected.record.id)
-        requireComplete(record)
+        if (selected.record.complete) requireComplete(record)
+        else if (!record.hasPartialText()) throw GatewayFailure(409, "部分正文已不可用，本次未交付。")
         if (record != selected.record) throw GatewayFailure(409, "待回放的结果已经改变，本次未交付，也没有请求上游。")
         validateRecord(record)
     }
@@ -171,6 +189,7 @@ internal object WindowsReplayDelivery {
         if (filtered && protocol == ApiProtocol.OPENAI && candidate["content"]["parts"].items.any { it["functionResponse"] is JsonObject })
             throw GatewayFailure(409, "OpenAI 助手消息无法包含工具的返回结果。请用 Gemini 格式回放，或取消勾选工具。")
         call.response.header("X-GGW-Replay", "true")
+        if (!record.complete) call.response.header("X-GGW-Replay-Partial", "true")
         call.response.header("X-GGW-Replay-Result", record.id)
         if (protocol == ApiProtocol.GEMINI) {
             // Native metadata, thoughts and tools remain intact; historical usage stays in the archive.

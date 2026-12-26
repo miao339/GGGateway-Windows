@@ -199,7 +199,7 @@ private fun pageMetadataFailure(failure: Exception): WindowsAccountBootstrapExce
     is WaaFailure.NotSignedIn -> WindowsAccountBootstrapException(
         "Google 登录已失效，请重新登录并导入 Cookie。", "ACCOUNT_LOGIN_REQUIRED", 401)
     is WaaFailure.VerificationRequired -> WindowsAccountBootstrapException(
-        "Google 要求账号验证，请在浏览器完成验证后再刷新。", "ACCOUNT_VERIFICATION_REQUIRED", 403,
+        "Google 要求验证。请在已登录对应账号的浏览器打开 https://aistudio.google.com/verify-account ，完成后回到账号列表点「已验证，刷新」。新账号请重新导入。", "ACCOUNT_VERIFICATION_REQUIRED", 403,
         googleNativeErrorDetails(failure.upstreamHttpStatus, failure.upstreamStatus, failure.nativeMessage, 403))
     is WaaFailure.RegionUnsupported -> WindowsAccountBootstrapException(
         "Google 暂不允许当前网络地区访问 AI Studio，请检查代理出口。", "ACCOUNT_REGION_UNSUPPORTED", 403,

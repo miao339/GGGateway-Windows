@@ -411,34 +411,47 @@ class LocalGateway(
                 }
                 armDisconnect()
                 currentCoroutineContext().ensureActive()
-                val observation = windowsHooks?.begin(trace.record.id, protocol, request, spec)
-                    ?: kotlin.coroutines.EmptyCoroutineContext
-                withContext(observation) { streamPower.acquire().use {
-                    if (delivery == Delivery.ONE) {
-                        peer?.beginGeneration()
-                        upstream.generate(spec, wire, catalog, trace, capture) { conversion.accept(it) {} }
-                        ensureLive(id)
-                        val payload = conversion.clientResponse() ?: throw GatewayFailure(502, "上游响应为空。")
-                        if (capturesOn) clientResponse = capturedJson(payload)
-                        trace.returningBufferedResponse()
-                        disarmDisconnect()
-                        if (peer?.detached != true) try {
-                            call.json(payload)
-                            trace.observeClientResponse(payload)
-                        } catch (error: Exception) {
+                // This child owns upstream I/O even after the local peer detaches. Manual
+                // cancellation leaves the HTTP handler alive to finalize the record.
+                coroutineScope {
+                    val observation = windowsHooks?.begin(trace.record.id, protocol, request, spec)
+                        ?: kotlin.coroutines.EmptyCoroutineContext
+                    withContext(observation) { streamPower.acquire().use {
+                        if (delivery == Delivery.ONE) {
+                            peer?.beginGeneration()
+                            upstream.generate(spec, wire, catalog, trace, capture) { conversion.accept(it) {} }
                             ensureLive(id)
-                            if (peer?.acceptsWriteLoss(error) != true) throw error
+                            val payload = conversion.clientResponse() ?: throw GatewayFailure(502, "上游响应为空。")
+                            if (capturesOn) clientResponse = capturedJson(payload)
+                            trace.returningBufferedResponse()
+                            disarmDisconnect()
+                            if (peer?.detached != true) try {
+                                call.json(payload)
+                                trace.observeClientResponse(payload)
+                            } catch (error: Exception) {
+                                ensureLive(id)
+                                if (peer?.acceptsWriteLoss(error) != true) throw error
+                            }
+                            ensureLive(id)
+                            conversion.commitSignatures()
+                        } else {
+                            val streaming = streamGeneration(call, id, protocol, delivery, spec, wire, catalog, trace, capture, conversion,
+                                peer, armDisconnect = ::armDisconnect, disarmDisconnect = ::disarmDisconnect)
+                            code = streaming.first
+                            errorMessage = streaming.second
+                            end = if (code == 200) InvocationStatus.SUCCESS else InvocationStatus.ERROR
                         }
-                        ensureLive(id)
-                        conversion.commitSignatures()
-                    } else {
-                        val streaming = streamGeneration(call, id, protocol, delivery, spec, wire, catalog, trace, capture, conversion,
-                            peer, armDisconnect = ::armDisconnect, disarmDisconnect = ::disarmDisconnect)
-                        code = streaming.first
-                        errorMessage = streaming.second
-                        end = if (code == 200) InvocationStatus.SUCCESS else InvocationStatus.ERROR
-                    }
-                } }
+                    } }
+                }
+            } catch (manual: com.gggateway.windows.runtime.ManualGenerationStop) {
+                code = 499
+                end = InvocationStatus.CANCELLED
+                errorMessage = manual.message
+                disconnect?.dispose()
+                if (!call.response.isCommitted && peer?.detached != true) {
+                    try { call.json(windowsClientError(protocol, GatewayFailure(code, manual.message.orEmpty())), code) }
+                    catch (_: ClientDisconnected) { /* Already stopped. */ }
+                }
             } catch (error: Exception) {
                 if (error is CancellationException || error is ClientDisconnected) throw error
                 ensureLive(id)

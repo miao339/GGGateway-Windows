@@ -4,6 +4,7 @@ package com.gggateway.gateway
 // The vendored original is unchanged and excluded from this Windows compilation.
 import com.gggateway.windows.signing.RequestAwareAccountSigner
 import com.gggateway.windows.runtime.WindowsDiagnosticOperation
+import com.gggateway.windows.runtime.windowsThinkingControl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,8 @@ import kotlin.math.ceil
 
 /** Optional per-request result observation; never changes account routing or retries. */
 internal interface WindowsGenerationObserver {
+    fun thinkingControl(control: String) {}
+    fun continuing(round: Int) {}
     fun response(accountId: String, upstreamModel: String, round: Int, httpStatus: Int) {}
     fun localNote(note: String) {}
     fun googleError(error: GoogleNativeErrorDetails) {}
@@ -131,6 +134,10 @@ class PlaygroundClient(
     private class AccountUnavailable : Exception()
 
     private val active = ConcurrentHashMap<Call, ActiveCall>()
+    // A rejection of a generation is not a login-page verdict. Keep only a transient
+    // notice for that account revision. Never refresh, replay or fail over on this signal.
+    private val generationAuthIssues = ConcurrentHashMap<String, String>()
+    internal fun generationAuthFailed(account: Account): Boolean = generationAuthIssues[account.id] == account.revision
     // A positive count covers the whole generation attempt; zero reserves an idle account for a toggle.
     private val accountWork = ConcurrentHashMap<String, Int>()
 
@@ -167,6 +174,7 @@ class PlaygroundClient(
     }
 
     fun cancelAccount(account: String) {
+        generationAuthIssues.remove(account)
         val toCancel = ArrayList<Call>()
         active.forEach { (call, request) ->
             if (request.accountId == account) {
@@ -221,7 +229,7 @@ class PlaygroundClient(
             val session = signer.material(account, allowOffline = allowDisabled)
             val tier = fetchAccountTier(account, session, allowDisabled = allowDisabled)
             if (tier != AccountTier.UNKNOWN) state.updateAccount(id, account.revision) {
-                if ((allowDisabled || it.enabled) && !signer.isEditing(id)) it.copy(tier = tier, loginRequired = false) else it
+                if ((allowDisabled || it.enabled) && !signer.isEditing(id)) it.copy(tier = tier) else it
             }
             val models = Catalog.parse(control(account, session, "ListModels", allowDisabled = allowDisabled))
             check(models.isNotEmpty()) { "未识别到文本模型，保留上次目录。" }
@@ -258,7 +266,7 @@ class PlaygroundClient(
             val tier = fetchAccountTier(account, session, allowDisabled = true, requireEnabled = false)
             if (tier != AccountTier.UNKNOWN) {
                 state.updateAccount(id, account.revision) {
-                    if (!signer.isEditing(id)) it.copy(tier = tier, loginRequired = false) else it
+                    if (!signer.isEditing(id)) it.copy(tier = tier) else it
                 }
                 logs.log("Upstream", "[${account.label}] 检测到等级：${tier.label}")
             }
@@ -301,7 +309,7 @@ class PlaygroundClient(
         val tier = fetchAccountTier(account, session)
         if (tier != AccountTier.UNKNOWN) {
             state.updateAccount(account.id, account.revision) {
-                if (it.enabled && !signer.isEditing(account.id)) it.copy(tier = tier, loginRequired = false) else it
+                if (it.enabled && !signer.isEditing(account.id)) it.copy(tier = tier) else it
             }
         }
     }
@@ -446,6 +454,8 @@ class PlaygroundClient(
                                 LogLevel.DEBUG,
                             )
                             // Conservative boundary: once exchange begins, submission may have occurred.
+                            observer?.thinkingControl(windowsThinkingControl(body))
+                            if (continuation != null && continuation.number > 1) observer?.continuing(continuation.number)
                             submissionStarted = true
                             exchange(account, material, "GenerateContent", body.toString(), http, { eligibleAccount(account) != null }) { call, response ->
                                 upstreamHttpStatus = response.code
@@ -510,6 +520,7 @@ class PlaygroundClient(
                     ensureEnabled()
                     if (currentAccount(account) == null) throw AccountUnavailable()
                     state.updateAccount(account.id, account.revision, persist = false) {
+                        generationAuthIssues.remove(it.id, it.revision)
                         if (it.enabled && !signer.isEditing(account.id)) it.copy(successes = saturatingIncrement(it.successes)) else it
                     }
                     return
@@ -571,10 +582,13 @@ class PlaygroundClient(
                         failure is UpstreamFailure && failure.kind == UpstreamFailureKind.VERIFICATION -> failure.message
                         else -> null
                     }
-                    val marksLoginRequired = failure.status == 401 || failure is AuthRequiredFailure
+                    val generation401 = submissionStarted && upstreamHttpStatus != null &&
+                        googleFailure != null && failure.status == 401
+                    val marksLoginRequired = !generation401 && (failure.status == 401 || failure is AuthRequiredFailure)
                     val durableStateChanged = marksLoginRequired || newVerification != null || newCooldown != null
                     state.updateAccount(account.id, account.revision, persist = durableStateChanged) { current ->
                         if (!current.enabled || signer.isEditing(account.id)) return@updateAccount current
+                        if (generation401) generationAuthIssues[current.id] = current.revision
                         var result = current.copy(failures = saturatingIncrement(current.failures))
                         if (marksLoginRequired) result = result.copy(loginRequired = true)
                         if (newVerification != null) result = result.copy(verification = newVerification)

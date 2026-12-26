@@ -41,7 +41,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -175,8 +174,14 @@ internal class WindowsRuntime(
                 else -> saved.config
             }
             // Full generation output has one bounded owner: WindowsResultStore.
+            // A legitimate upstream deletion may empty one account's jar. Keep that
+            // account signed out instead of failing startup for every other account.
+            val emptied = saved.gateway.accounts.filter { it.storedCookies.isEmpty() &&
+                saved.materials.any { m -> m.accountId == it.id } }.mapTo(hashSetOf()) { it.id }
             val loaded = saved.copy(config = config,
-                gateway = saved.gateway.copy(config = saved.gateway.config.copy(port = config.port, saveCaptures = false)),
+                gateway = saved.gateway.copy(config = saved.gateway.config.copy(port = config.port, saveCaptures = false),
+                    accounts = saved.gateway.accounts.map { if (it.id in emptied) it.copy(loginRequired = true) else it }),
+                materials = saved.materials.filterNot { it.accountId in emptied },
                 regionGoogleError = saved.regionGoogleError.takeIf { saved.gateway.regionPause != null })
             preferences = loaded
             materialStore = WindowsSessionMaterialStore()
@@ -326,6 +331,24 @@ internal class WindowsRuntime(
         }
     }
 
+    /** Clear only the cooldown the user saw. A newer upstream limit must survive a stale click. */
+    suspend fun clearCooldown(id: String, model: String, until: Long): Unit = lifecycle.withLock {
+        if (!started || closed) throw WindowsRuntimeException("Candidate runtime is not running")
+        val account = state.account(id) ?: throw GatewayFailure(404, "账号不存在。")
+        upstream.changeIdleAccount(id) {
+            sessionTransactions.withLock {
+                state.updateAccount(id, account.revision) { current ->
+                    val cooldown = current.cooldowns[model] ?: return@updateAccount current
+                    if (cooldown.until != until) throw GatewayFailure(409, "冷却时间已更新，请核对后再清除。")
+                    val now = System.currentTimeMillis()
+                    val remaining = current.cooldowns - model
+                    current.copy(cooldowns = remaining, cooldownClearedAt =
+                        if (remaining.values.none { it.until > now }) now else current.cooldownClearedAt)
+                }
+            }
+        }
+    }
+
     /** Durable removal precedes material disposal; failed saves leave the existing account intact. */
     suspend fun removeAccount(id: String): Unit = lifecycle.withLock {
         if (!started || closed) throw WindowsRuntimeException("Candidate runtime is not running")
@@ -367,6 +390,13 @@ internal class WindowsRuntime(
     }
 
     val replayTavernPort: Int? get() = preferences?.replayTavernPort
+    val monitorPort: Int? get() = preferences?.monitorPort
+
+    suspend fun saveMonitorPort(port: Int?) = updateManagementPreferences { current ->
+        if (port != null && (port !in 1..65_535 || port == current.config.port))
+            throw GatewayFailure(400, "请填写酒馆网页的端口，不能使用网关端口。")
+        current.copy(monitorPort = port)
+    }
 
     suspend fun saveReplayTavernPort(port: Int?) = updateManagementPreferences { it.copy(replayTavernPort = port) }
 
@@ -392,30 +422,32 @@ internal class WindowsRuntime(
     }
 
     /** Metadata renewal keeps the account identity; no generation, proof or terms operation is used. */
-    suspend fun refreshAccount(id: String): Boolean = lifecycle.withLock {
+    suspend fun refreshAccount(id: String, verificationCompleted: Boolean = false): Boolean = lifecycle.withLock {
         if (!started || closed) throw WindowsRuntimeException("Candidate runtime is not running")
         val (original, source) = sessionTransactions.withLock {
             val account = state.account(id) ?: throw WindowsRuntimeException("Candidate account is unavailable")
+            if (account.storedCookies.isEmpty() && account.loginRequired) throw WindowsAccountBootstrapException(
+                "本机已没有有效的登录资料，请重新登录。", "ACCOUNT_LOGIN_REQUIRED", 401)
             val material = materialStore.exportSnapshot(id, account.revision)
             currentCoroutineContext().ensureActive()
             materialStore.setStatus(id, account.revision, editing = true)
             account to material
         }
-        try {
-            // CookieImport's interchange field is value; the stored CookieSeed field is content.
-            val cookieText = JsonArray(source.cookies.map { cookie -> buildJsonObject {
-                put("name", cookie.name); put("value", cookie.content); put("domain", cookie.domain)
-                put("path", cookie.path); put("secure", cookie.secure); put("httpOnly", cookie.httpOnly)
-                cookie.expires?.let { put("expires", it) }; cookie.sameSite?.let { put("sameSite", it) }
-            } }).toString()
-            val fetched = bootstrap.initialize(cookieText, source.authUser, original.label)
+        val refreshedRevision = try {
+            // Keep stored scopes intact. An account switch in the browser must not
+            // replace the identity behind an existing local account.
+            val fetched = bootstrap.checkStoredCookies(source.cookies, source.authUser, original.label)
+            if (original.email.isNotBlank() && !original.email.equals(fetched.account.email, ignoreCase = true)) {
+                throw WindowsAccountBootstrapException("刷新返回的账号与原账号不一致，已保留原账号资料。",
+                    "ACCOUNT_IDENTITY_MISMATCH", 409)
+            }
             val replacement = original.copy(revision = fetched.account.revision, signedIn = true,
                 email = fetched.account.email, authUser = fetched.account.authUser, tier = AccountTier.UNKNOWN,
-                verification = null, loginRequired = false, cooldowns = emptyMap(),
-                cooldownClearedAt = System.currentTimeMillis(), models = original.models,
+                loginRequired = false,
                 cookieSource = fetched.account.cookieSource, storedCookies = fetched.account.storedCookies)
             val prepared = WindowsBootstrappedAccount(replacement, fetched.material.copy(accountId = id,
-                revision = replacement.revision, templateHeaders = source.templateHeaders))
+                revision = replacement.revision, templateHeaders = source.templateHeaders,
+                lastCookieRotationAt = source.lastCookieRotationAt))
             sessionTransactions.withLock {
                 val context = currentCoroutineContext()
                 context.ensureActive()
@@ -428,13 +460,18 @@ internal class WindowsRuntime(
                         // The store must still be the revision whose metadata operation was requested.
                         materialStore.exportSnapshot(id, original.revision)
                         snapshot.copy(accounts = snapshot.accounts.map { if (it.id == id) replacement.copy(
-                            profileId = current.profileId, label = current.label, enabled = current.enabled) else it })
+                            profileId = current.profileId, label = current.label, enabled = current.enabled,
+                            verification = current.verification, cooldowns = current.cooldowns,
+                            cooldownClearedAt = current.cooldownClearedAt) else it })
                     }
                 } finally { pendingImports.remove(id, prepared) }
             }
+            replacement.revision
         } catch (failure: WindowsAccountBootstrapException) {
             if (failure.code in setOf("ACCOUNT_LOGIN_REQUIRED", "ACCOUNT_COOKIES_INVALID")) {
                 state.updateAccount(id, original.revision) { it.copy(loginRequired = true) }
+            } else if (failure.code == "ACCOUNT_VERIFICATION_REQUIRED") {
+                state.updateAccount(id, original.revision) { it.copy(verification = failure.message) }
             }
             throw failure
         } finally {
@@ -449,6 +486,13 @@ internal class WindowsRuntime(
         if (!result.loaded) throw WindowsAccountBootstrapException(
             result.message ?: "账号会话已重新检查，但套餐或模型目录刷新失败；没有调用模型。",
             "ACCOUNT_DIRECTORY_REFRESH_FAILED", result.googleError?.localStatus ?: 502, result.googleError)
+        // Listing models cannot establish generation access. Only an explicit user confirmation
+        // after a successful refresh admits this account for another attempt.
+        if (verificationCompleted && original.verification != null) {
+            state.updateAccount(id, refreshedRevision) {
+                if (it.verification == original.verification) it.copy(verification = null) else it
+            }
+        }
         true
     }
 
@@ -577,6 +621,14 @@ internal class WindowsRuntime(
                     renewed = true
                 } else failed = true
             } catch (failure: WindowsAccountBootstrapException) {
+                if (failure.code == "ACCOUNT_VERIFICATION_REQUIRED") {
+                    sessionTransactions.withLock {
+                        if (maintenanceSourceIsCurrent(source)) state.updateAccount(account.id, account.revision) {
+                            it.copy(verification = failure.message)
+                        }
+                    }
+                    return counts.copy(failures = counts.failures + 1)
+                }
                 needsLogin = failure.code in setOf("ACCOUNT_LOGIN_REQUIRED", "ACCOUNT_COOKIES_INVALID")
                 failed = true
             }
@@ -641,8 +693,11 @@ internal class WindowsRuntime(
             val account = snapshot.accounts.singleOrNull { it.id == accountId && it.revision == expectedRevision }
                 ?: throw WindowsRuntimeException("Account revision changed before material persistence")
             val material = materialStore.exportSnapshot(accountId, expectedRevision)
+            val lostLogin = material.cookies != account.storedCookies &&
+                !hasUpstreamLogin(material.cookies, material.authUser, maintenanceClock())
             snapshot.copy(accounts = snapshot.accounts.map { if (it.id == accountId)
-                account.copy(authUser = material.authUser, storedCookies = material.cookies) else it })
+                account.copy(authUser = material.authUser, storedCookies = material.cookies,
+                    loginRequired = account.loginRequired || lostLogin) else it })
         }
         // Header-only changes need a save even when GatewayState's account values are equal.
         // All revision replacements take sessionTransactions; no state lock is acquired below.

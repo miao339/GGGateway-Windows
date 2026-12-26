@@ -21,6 +21,7 @@ function fixture() {
   const context = vm.createContext({ $, document, window: { addEventListener(type, handler) { listeners[type] = handler; } }, AbortController,
     node(tag, className, text) { const item = element(tag, text); item.className = className || ''; return item; },
     state: { refreshing: new Set(), accountFingerprint: null }, refreshAccount() {}, refreshStatus: async () => {},
+    setInterval(fn) { listeners.tick = fn; return 1; }, clearInterval() { delete listeners.tick; },
     api: async (path, options = {}) => { requests.push({ path, options }); return responder(path, options); },
     showMessage() {}, errorAt() {}, confirm: () => confirmed,
   });
@@ -31,6 +32,58 @@ function fixture() {
   };
 }
 const account = { id: 'synthetic-one', label: '虚构账号', tier: 'Free', enabled: true, available: true, expired: false };
+test('request 401 and unavailable rotation are shown independently of confirmed login loss', () => {
+  const f=fixture();
+  f.render([{...account, generationAuthFailed:true, rotationReadiness:'missing'}]);
+  assert.match(f.text(),/401.*尚未确认.*缺少轮换资料/); assert.doesNotMatch(f.text(),/需要重新登录/);
+  f.render([{...account, generationAuthFailed:true, loginRequired:true, available:false}]);
+  assert.match(f.text(),/需要重新登录/); assert.doesNotMatch(f.text(),/尚未确认/);
+  f.context.renderMaintenance({enabled:true,cycles:153,rotationsSucceeded:0,skippedNoSeed:458,failures:0});
+  assert.match(f.$('maintenanceSummary').textContent,/153 轮.*成功 0 次.*跳过 458 次.*失败 0 次/);
+});
+test('verification opens only the fixed Studio link and confirmation is separate from normal refresh', async () => {
+  const f = fixture();
+  f.render([{ ...account, available: false, verificationRequired: true }]);
+  const item = f.$('accounts').children[0], [link, copy] = item.children[2].children[2].children;
+  assert.match(f.text(), /待验证.*已验证，刷新.*核对邮箱/);
+  assert.doesNotMatch(f.text(), /清除冷却|可用/);
+  assert.equal(link.href, 'https://aistudio.google.com/verify-account');
+  assert.equal(link.target, '_blank'); assert.equal(link.rel, 'noopener noreferrer');
+  let copied; f.context.copyText = (value) => { copied = value; };
+  copy.handlers.click(); assert.equal(copied, link.href);
+  assert.equal(f.requests.length, 0);
+  vm.runInContext(html.match(/    async function refreshAccount\(id\) \{[\s\S]*?\n    \}/)[0], f.context);
+  await item.children[1].children[1].children[0].handlers.click();
+  assert.equal(f.requests[0].path, '/__ggw/accounts/synthetic-one/refresh?verified=1');
+  assert.equal(f.requests[0].options.method, 'POST');
+});
+test('cooldown button targets one active model and leaves verification and other models alone', async () => {
+  const f = fixture(), until = Date.now() + 85_000;
+  const first = {model: 'gemini-4-carbon', until, reason: '请求过快 (HTTP 429)'};
+  f.render([{ ...account, verificationRequired: true, available: false, cooldowns: [
+    first, { model: 'other', until, reason: 'HTTP 503' }, { model: 'expired', until: 1 }] }]);
+  assert.match(f.text(), /待验证.*gemini-4-carbon.*HTTP 429.*剩余 1 分.*清除冷却/);
+  assert.doesNotMatch(f.text(), /expired/);
+  const button = f.$('accounts').children[0].children[3].children[2].children[1];
+  await button.handlers.click();
+  assert.equal(f.requests.length, 1);
+  const {path, options} = f.requests[0];
+  assert.equal(path, '/__ggw/accounts/synthetic-one/clear-cooldown');
+  assert.equal(options.method, 'POST');
+  assert.deepEqual({...options.body}, { model:first.model, until });
+  assert.match(f.text(), /待验证.*other.*HTTP 503/); assert.doesNotMatch(f.text(), /carbon/);
+});
+test('cooldowns expire locally and a rejected reset does not remove the current one', async () => {
+  const f = fixture(), until = Date.now() + 90_000;
+  const entry = {model: 'carbon', until, reason: 'HTTP 429'};
+  f.render([{...account, cooldowns:[entry]}]);
+  f.respond(async () => { throw Error('conflict'); });
+  await f.context.clearCooldown(account.id, entry);
+  assert.match(f.text(), /模型冷却中.*HTTP 429/);
+  f.context.Date = { now: () => until }; f.listeners.tick();
+  assert.match(f.text(), /可用/); assert.doesNotMatch(f.text(), /冷却/);
+  assert.equal(f.listeners.tick, undefined);
+});
 test('the eye changes its icon and label on demand while keeping keyboard focus', async () => {
   const f = fixture(); f.respond(async () => ({ email: 'synthetic@example.invalid' })); f.render([account]);
   assert.equal(f.requests.length, 0); assert.doesNotMatch(f.text(), /example/);

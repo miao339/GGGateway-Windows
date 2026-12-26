@@ -232,6 +232,13 @@
     .account-eye svg { width: 18px; height: 18px; }
     .account-eye[aria-expanded=true] { color: var(--accent); }
     .account-eye[aria-disabled=true] { opacity: .55; cursor: wait; }
+    .account-notice { margin-top: 8px; padding: 9px 10px; border-radius: 9px; color: var(--amber); background: var(--sand); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+    .account-notice strong { display: block; font-weight: 600; }
+    .account-notice .notice-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 3px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .account-notice button.small { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+    .account .status-cooling { background: var(--sand); color: var(--amber); }
+    .verify-link { color: var(--accent); font-weight: 550; text-underline-offset: 3px; }
+    .account-notice .verify-link { display: inline-block; }
 
     label { font-size: 13px; font-weight: 550; }
     input, textarea { min-width: 0; width: 100%; border-radius: 4px; padding: 8px 10px; border: 1px solid var(--control-border); color: var(--ink); background: var(--surface); }
@@ -289,9 +296,16 @@
     .progress-phase { align-self: start; font-size: 12px; line-height: 20px; color: var(--amber); display: flex; align-items: center; gap: 7px; }
     .progress-phase::before { content: ""; width: 7px; height: 7px; border: 1.5px solid currentColor; border-radius: 50%; }
     .progress-phase.generating { color: var(--green); }
-    .progress-phase.generating::before { background: currentColor; }
+    .progress-phase.thinking { color: #ae8cf5; }
+    .progress-phase.thinking::before, .progress-phase.generating::before { background: currentColor; }
     .progress-phase.saving { color: var(--violet); }
+    .progress-actions { display: flex; align-items: center; gap: 9px; align-self: start; }
+    .progress-actions .progress-phase { align-self: center; white-space: nowrap; }
+    button.stop-generation { padding: 4px 9px; min-height: 28px; color: var(--red); background: var(--blush); border-color: transparent; font-size: 12px; }
+    button.stop-generation:hover:not(:disabled) { border-color: var(--red); background: var(--blush); }
     .progress-row .record-meta:empty { display: none; }
+    .progress-gap { color:var(--amber); font-size:12px; margin-top:3px; }
+    .progress-gap:empty { display:none; }
     .progress-stats { display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
     .progress-stats > span { font: 12px/1.6 var(--sans); color: var(--muted); overflow-wrap: anywhere; }
     .progress-stats .record-rate.measured { color: var(--ink); }
@@ -348,7 +362,9 @@
     .record-rate-block .record-rate.measured { color: var(--ink); }
     .record-rate-divider { width: min(108px, 100%); height: 1px; background: var(--edge); }
     .record-rate-block .record-time { font-size: 12px; line-height: 1.35; }
-    .record-final { display: flex; justify-content: flex-end; }
+    .record-final { display: grid; justify-self: end; justify-items: center; align-content: center; gap: 4px; min-width: 72px; }
+    .record-final .record-rate-divider { width: 72px; }
+    .record-http { font-size: 12px; line-height: 1.35; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .record-final .pill { padding: 0; background: transparent; font-weight: 450; display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
     .record-final .pill.good::before { content: ""; border: solid currentColor; border-width: 0 1px 1px 0; width: 6px; height: 11px; transform: translateY(-1px) rotate(45deg); }
     .record-final .pill.warning::before { content: "!"; width: 13px; flex: 0 0 13px; height: 13px; border-radius: 50%; text-align: center; font: 10px/12px var(--sans); border: 1px solid currentColor; }
@@ -403,14 +419,16 @@
     .reader-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; border-inline: 1px solid var(--line); background: var(--soft); }
     .content { margin: 0; padding: 21px clamp(14px, 2vw, 32px); min-height: 140px; max-height: min(54vh, 530px); overflow: auto; border: 1px solid var(--line); border-radius: 0 0 4px 4px; background: var(--surface); font: 16px/1.9 var(--sans); tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
     .content.json { font: 13px/1.7 var(--sans); }
-    .result-google-error, .result-warning, .result-attempt, .diagnostic-note { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 12px; padding: 11px 15px; border-radius: 5px; font-size: 13px; }
-    #resultAttempts:not(:empty) { margin-bottom: 18px; }
+    .result-google-error, .result-warning, .diagnostic-note { overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 12px; padding: 11px 15px; border-radius: 5px; font-size: 13px; }
+    #resultWarning .original { margin-top: 3px; font-weight: 400; }
+    #resultWarning .translation { margin-top: 6px; font-weight: 500; }
+    #resultWarning a { display: inline-block; margin-top: 6px; }
+    #maintenanceSummary { margin: 0 0 10px; font-size: 12px; }
+    .account-check { margin-top: 5px; font-size: 12px; color: var(--muted); }
+    .account-check.auth { color: var(--amber); }
     #resultWarning[data-kind=error], .diagnostic-row[data-kind=error] .diagnostic-note,
     .result-google-error { background: var(--red-bg); color: var(--red); border-left: 3px solid var(--red-border); font-weight: 600; }
     .result-warning, .diagnostic-note { background: var(--amber-soft); color: var(--amber); border-left: 3px solid var(--amber-border); }
-    .result-attempt { border-left: 3px solid currentColor; color: var(--amber); background: var(--amber-soft); }
-    .result-attempt[data-kind=ok] { color: var(--green); background: var(--mint); }
-    .result-attempt[data-kind=error] { color: var(--red); background: var(--red-bg); }
     #diagnosticsPanel .panel-head { padding: 0 16px 12px; flex-wrap: wrap; }
     #diagnosticsList { max-height: min(55vh, 34rem); overflow: auto; }
     #diagnosticsPages { padding: 10px; gap: 6px; }
@@ -752,6 +770,25 @@
           </form>
           <p id="connectionError" class="inline-error" role="alert" hidden></p>
         </div></details>
+        <details class="panel" id="monitorPanel">
+          <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M7 14h5"/></svg>酒馆悬浮窗</summary>
+          <div class="panel-body connection-lines">
+            <p id="monitorStatus" class="subtle" role="status">正在读取设置…</p>
+            <p class="subtle" style="overflow-wrap:anywhere">把压缩包里的 gggateway-monitor 文件夹复制到酒馆的 public/scripts/extensions/third-party 目录，然后刷新酒馆。</p>
+            <form id="monitorForm" autocomplete="off">
+              <div class="form-field">
+                <label for="monitorPort">酒馆网页端口</label>
+                <input id="monitorPort" type="number" min="1" max="65535" step="1" required placeholder="例如 8000" aria-describedby="monitorHint">
+                <span class="subtle" id="monitorHint">仅填写可信的本机 HTTP 酒馆端口。该端口的网页可查看生成状态、停止生成和安排回放。请勿填写网关端口。</span>
+              </div>
+              <div class="button-row">
+                <button id="monitorAllow" type="submit" class="small primary">允许此端口</button>
+                <button id="monitorOff" type="button" class="small quiet" disabled>关闭访问</button>
+              </div>
+            </form>
+            <p id="monitorError" class="inline-error" role="alert" hidden></p>
+          </div>
+        </details>
         <details id="diagnosticsPanel" class="panel">
           <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Google 上游诊断</summary>
           <span id="diagnosticsSummary" class="summary-note"></span>
@@ -763,6 +800,7 @@
         <details id="accountListPanel" class="panel" open>
           <summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2q0-4 6-4t6 4v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 4a4 4 0 0 1 0 7m2 4q3 1 3 4v2"/></svg>账号列表</summary>
           <span id="accountSummary" class="summary-note">等待状态</span>
+          <div id="maintenanceSummary" class="subtle" hidden></div>
           <ul id="accounts" class="accounts account-scroll"></ul><div id="accountsEmpty" class="empty" hidden>还没有账号，可在下方导入。</div>
         </details>
         <details class="panel" id="importPanel"><summary><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-2q0-4 6-4t6 4v2M5 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M16 10h6M19 7v6"/></svg>导入账号</summary><form id="importForm" class="panel-body" autocomplete="off">
@@ -957,7 +995,9 @@
     function count(value) { return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value).toLocaleString('zh-CN') : '—'; }
     function dateLabel(value) { if (value == null) return '时间未知'; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? '时间未知' : parsed.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); }
     function statusLabel(row) {
+      if (row.manualStop) return '已停止';
       if (row.complete) return '完成';
+      if (row.partialReplayable) return '部分正文';
       const key = String(row.status || '').toLowerCase();
       if (row.httpStatus === 499 || key === 'interrupted' || key === 'disconnected') return '已断开';
       if (key === 'truncated' || key === 'partial') return '已截断';
@@ -973,9 +1013,58 @@
       return payload;
     }
     // account-management:start
-    const accountUi = { accounts: [], emails: new Map(), pending: new Map(), deleting: new Set(), changing: new Set(), epoch: 0, revision: 0 };
+    const accountUi = { accounts: [], emails: new Map(), pending: new Map(), deleting: new Set(), changing: new Set(), clearing: new Set(), clocks: [], timer: null, epoch: 0, revision: 0 };
     function accountActionBusy(id) {
-      return state.refreshing.has(id) || accountUi.deleting.has(id) || accountUi.changing.has(id) || Boolean(accountUi.accounts.find((item) => item.id === id)?.editing);
+      return state.refreshing.has(id) || accountUi.clearing.has(id) || accountUi.deleting.has(id) || accountUi.changing.has(id) || Boolean(accountUi.accounts.find((item) => item.id === id)?.editing);
+    }
+    function verificationLink() {
+      const link = node('a', 'verify-link', '打开 AI Studio 验证页 ↗');
+      link.href = 'https://aistudio.google.com/verify-account';
+      link.target = '_blank'; link.rel = 'noopener noreferrer'; return link;
+    }
+    function cooldownTime(ms) {
+      const seconds = Math.max(0, Math.ceil(ms / 1000));
+      const hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds / 60) % 60;
+      return '剩余 ' + (hours ? hours + ' 小时 ' : '') + (hours || minutes ? minutes + ' 分 ' : '') + seconds % 60 + ' 秒';
+    }
+    function tickCooldowns() {
+      const now = Date.now();
+      for (const { clock, until } of accountUi.clocks) {
+        if (until <= now) { renderAccounts(accountUi.accounts); return; }
+        clock.textContent = cooldownTime(until - now);
+      }
+    }
+    function cooldownNotice(id, entry, busy) {
+      const box = node('div', 'account-notice');
+      const name = entry.model || '全部模型';
+      const deadline = new Date(entry.until).toLocaleString('zh-CN', { hour12: false });
+      const clock = node('span', '', cooldownTime(entry.until - Date.now()));
+      clock.title = '预计解除时间 ' + deadline;
+      accountUi.clocks.push({ clock, until: entry.until });
+      const clear = node('button', 'small', '清除冷却');
+      clear.type = 'button'; clear.disabled = busy;
+      clear.title = '仅清除本机等待时间，Google 额度不变，不会自动重试。';
+      clear.setAttribute('aria-label', '清除' + name + '的本地冷却');
+      clear.addEventListener('click', () => clearCooldown(id, entry));
+      const actions = node('div', 'notice-actions'); actions.append(clock, clear);
+      box.append(node('strong', '', name), node('div', '', entry.reason || '请求暂时受限'), actions);
+      return box;
+    }
+    async function clearCooldown(id, entry) {
+      if (accountActionBusy(id) || entry.until <= Date.now()) return;
+      accountUi.clearing.add(id); renderAccounts(accountUi.accounts);
+      try {
+        await api('/__ggw/accounts/' + encodeURIComponent(id) + '/clear-cooldown', {
+          method: 'POST', body: { model: entry.model, until: entry.until }
+        });
+        accountUi.accounts = accountUi.accounts.map((a) => a.id !== id ? a : { ...a,
+          cooldowns: a.cooldowns.filter((c) => c.model !== entry.model || c.until !== entry.until) });
+        showMessage('已清除本地冷却。Google 额度不变，请按需重试。', 'success');
+      } catch (error) { showMessage(error.message, 'error'); }
+      finally {
+        accountUi.clearing.delete(id); accountUi.revision++; state.accountFingerprint = null;
+        renderAccounts(accountUi.accounts); await refreshStatus();
+      }
     }
     function accountEmailIcon(visible) {
       const namespace = 'http://www.w3.org/2000/svg';
@@ -989,8 +1078,18 @@
       svg.append(path);
       return svg;
     }
+    function renderMaintenance(info) {
+      const summary = $('maintenanceSummary');
+      summary.hidden = !info?.enabled;
+      if (summary.hidden) return;
+      summary.textContent = '本次启动后检查 ' + info.cycles + ' 轮 · 轮换成功 ' + info.rotationsSucceeded +
+        ' 次 · 缺少条件跳过 ' + info.skippedNoSeed + ' 次 · 维护失败 ' + info.failures + ' 次';
+      summary.title = '轮数按检查周期统计，成功和跳过按账号累计。跳过时没有发送轮换请求。';
+    }
     function renderAccounts(accounts) {
       accountUi.accounts = accounts; const ids = new Set(accounts.map((account) => account.id));
+      accountUi.clocks = [];
+      const now = Date.now();
       for (const id of accountUi.emails.keys()) if (!ids.has(id)) accountUi.emails.delete(id);
       const focusedEmailId = document.activeElement?.dataset?.emailAccountId;
       const focusedToggleId = document.activeElement?.dataset?.toggleAccountId;
@@ -1008,21 +1107,46 @@
         const tier = account.tier || '资格未知';
         const tierName = tier.trim().toLowerCase();
         top.append(identity, eye, node('span', ['free', 'pro', 'ultra'].includes(tierName) ? 'pill tier-' + tierName : 'pill', tier));
-        const status = account.editing ? '编辑中' : !account.enabled ? '已停用' : account.loginRequired ? '需要重新登录' : account.expired == null ? '未就绪' : account.expired ? '材料已过期' : account.available ? '可用' : '暂不可用';
+        const cooldowns = (account.cooldowns || []).filter((entry) => entry.until > now);
+        const status = account.editing ? '编辑中' : !account.enabled ? '已停用' : account.loginRequired ? '需要重新登录' :
+          account.verificationRequired ? '待验证' : account.expired == null ? '未就绪' : account.expired ? '材料已过期' :
+          !account.available ? '暂不可用' : cooldowns.some((c) => !c.model) ? '账号冷却中' : cooldowns.length ? '模型冷却中' :
+          account.generationAuthFailed ? '认证待核对' : '可用';
         const bottom = node('div', 'account-bottom');
         const failure = account.enabled && !account.editing && (account.loginRequired || account.expired === true || (account.expired === false && !account.available));
-        const label = node('span', status === '可用' ? 'pill status-ready' : failure ? 'pill failed' : 'pill', status);
+        const label = node('span', status === '可用' ? 'pill status-ready' : status === '认证待核对' ? 'pill warning' : status.endsWith('冷却中') ? 'pill status-cooling' : failure ? 'pill failed' : 'pill', status);
         const busy = accountActionBusy(account.id); const actions = node('div', 'account-actions');
-        const refresh = node('button', 'small quiet', state.refreshing.has(account.id) ? '刷新中…' : '刷新账号'); refresh.type = 'button'; refresh.disabled = busy;
+        const refresh = node('button', 'small quiet', state.refreshing.has(account.id) ? '刷新中…' : account.verificationRequired ? '已验证，刷新' : '刷新账号'); refresh.type = 'button'; refresh.disabled = busy;
         const toggle = node('button', 'small quiet', accountUi.changing.has(account.id) ? '保存中…' : (account.enabled ? '停用' : '启用'));
         toggle.type = 'button'; toggle.dataset.toggleAccountId = account.id; toggle.setAttribute('aria-disabled', String(busy));
         toggle.setAttribute('aria-label', (account.enabled ? '停用' : '启用') + '账号 ' + (account.label || '账号'));
         const remove = node('button', 'small quiet account-delete', accountUi.deleting.has(account.id) ? '删除中…' : '删除'); remove.type = 'button'; remove.setAttribute('aria-label', '删除账号 ' + (account.label || '账号')); remove.disabled = busy;
         refresh.addEventListener('click', () => refreshAccount(account.id)); toggle.addEventListener('click', () => setAccountEnabled(account.id, !account.enabled)); remove.addEventListener('click', () => deleteAccount(account.id));
         actions.append(refresh, toggle, remove); bottom.append(label, actions); item.append(top, bottom); list.append(item);
+        if (account.verificationRequired) {
+          const notice = node('div', 'account-notice');
+          const links = node('div', 'notice-actions'), link = verificationLink();
+          const copy = node('button', 'small', '复制链接'); copy.type = 'button';
+          copy.title = '复制验证页地址，在已登录对应账号的浏览器中打开';
+          copy.addEventListener('click', () => copyText(link.href));
+          links.append(link, copy);
+          notice.append(node('strong', '', 'Google 要求验证账号'),
+            node('div', '', '点小眼睛核对邮箱。在已登录该账号的浏览器里打开验证页，按提示验证后，回来点「已验证，刷新」。'),
+            links);
+          item.append(notice);
+        }
+        if (account.enabled && !account.editing && !account.loginRequired && !account.verificationRequired) {
+          if (account.generationAuthFailed) item.append(node('div', 'account-check auth',
+            '生成请求返回 401，登录失效尚未确认。可在生成结束后点「刷新账号」。'));
+          const reason = { missing: '缺少轮换资料', expired: '轮换资料已过期', scope: '轮换资料的适用范围不符' }[account.rotationReadiness];
+          if (reason) item.append(node('div', 'account-check', '自动轮换已跳过 · ' + reason));
+        }
+        for (const entry of cooldowns) item.append(cooldownNotice(account.id, entry, busy));
         if (account.id === focusedEmailId) eye.focus({ preventScroll: true });
         if (account.id === focusedToggleId) toggle.focus({ preventScroll: true });
       }
+      if (accountUi.clocks.length && accountUi.timer === null) accountUi.timer = setInterval(tickCooldowns, 1000);
+      if (!accountUi.clocks.length && accountUi.timer !== null) { clearInterval(accountUi.timer); accountUi.timer = null; }
     }
     async function toggleAccountEmail(id) {
       if (accountUi.emails.has(id)) { accountUi.emails.delete(id); renderAccounts(accountUi.accounts); return; }
@@ -1141,12 +1265,45 @@
       $(group + 'None').addEventListener('click', () => checkModelGroup(group, false));
     }
     // model-management:end
+    // monitor-access:start
+    function showMonitorPort(port) {
+      const input = $('monitorPort');
+      if (!input.dataset.dirty && input !== document.activeElement) input.value = port == null ? '' : String(port);
+      $('monitorStatus').textContent = port == null ? '未开启悬浮窗访问' : '已允许本机酒馆端口 ' + port;
+      $('monitorOff').disabled = port == null;
+    }
+    async function changeMonitorPort(port) {
+      if (state.monitorBusy) return;
+      const input = $('monitorPort'), off = $('monitorOff'), wasDisabled = off.disabled;
+      errorAt('monitorError');
+      if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535 || port === Number(location.port))) {
+        errorAt('monitorError', '请填写酒馆网页地址中的端口号，不能使用网关端口。'); return;
+      }
+      state.monitorBusy = true; state.monitorRevision = (state.monitorRevision || 0) + 1;
+      off.disabled = $('monitorAllow').disabled = input.disabled = true;
+      try {
+        const reply = await api('/__ggw/connection/monitor-port', { method: 'POST', body: { port } });
+        if (reply.port !== port) throw new Error('未能确认端口设置，请刷新状态。');
+        delete input.dataset.dirty; input.value = port == null ? '' : String(port);
+        showMonitorPort(port);
+      } catch (error) { off.disabled = wasDisabled; errorAt('monitorError', error.message); }
+      finally {
+        state.monitorRevision++; state.monitorBusy = false; $('monitorAllow').disabled = input.disabled = false;
+      }
+    }
+    $('monitorPort').addEventListener('input', () => { $('monitorPort').dataset.dirty = '1'; });
+    $('monitorForm').addEventListener('submit', (event) => {
+      event.preventDefault(); return changeMonitorPort(Number($('monitorPort').value));
+    });
+    $('monitorOff').addEventListener('click', () => changeMonitorPort(null));
+    // monitor-access:end
     function scheduleStatus() { clearTimeout(state.statusTimer); if (!document.hidden) state.statusTimer = setTimeout(refreshStatus, 5000); }
     async function refreshStatus() {
       if (document.hidden || state.statusBusy) return;
       const replayRevision = state.replayBusy ? null : state.replayRevision;
       const regionRevision = state.regionRevision;
       const accountRevision = accountUi.revision;
+      const monitorRevision = state.monitorRevision;
       state.statusBusy = true; $('statusButton').disabled = true; state.statusRequest = new AbortController();
       const controller = state.statusRequest; const timeout = setTimeout(() => controller.abort(), 10000);
       try {
@@ -1159,12 +1316,14 @@
         $('phase').dataset.kind = ['candidate', 'running', 'ready', 'generation'].includes(phase) ? 'ok' :
           ['error', 'failed', 'offline', 'stopped'].includes(phase) ? 'error' : '';
         renderConnectionAddress(status.baseUrl);
+        if ('monitorPort' in status && monitorRevision === state.monitorRevision && !state.monitorBusy) showMonitorPort(status.monitorPort);
         if (!liveProgress.online) $('activeCount').textContent = count(status.active);
         void refreshRecordsForVersion(status.recordsVersion);
         void refreshDiagnosticsForVersion(status.diagnosticsVersion);
         if (accountRevision === accountUi.revision) {
           $('availableCount').textContent = count(status.accounts.filter((a) => a.available && a.expired === false && !a.editing && a.enabled).length);
           $('accountSummary').textContent = status.accounts.length + ' 个账号' + (status.proxyUrl ? ' · 已配置代理' : '');
+          if (status.accountMaintenance) renderMaintenance(status.accountMaintenance);
           const fingerprint = JSON.stringify(status.accounts) + JSON.stringify([...state.refreshing]);
           if (fingerprint !== state.accountFingerprint) {
             const membership = JSON.stringify(status.accounts.map(({id, tier}) => [id, tier]));
@@ -1187,26 +1346,73 @@
       if (accountActionBusy(id)) return; state.refreshing.add(id); renderAccounts(accountUi.accounts);
       let http;
       try {
-        await api('/__ggw/accounts/' + encodeURIComponent(id) + '/refresh', { method: 'POST', body: {}, onStatus: (s) => { http = s; } });
-        showMessage('账号信息已刷新' + (http ? ' · HTTP ' + http : ''), 'success');
+        const verified = accountUi.accounts.find((account) => account.id === id)?.verificationRequired;
+        const result = await api('/__ggw/accounts/' + encodeURIComponent(id) + '/refresh' + (verified ? '?verified=1' : ''), { method: 'POST', body: {}, onStatus: (s) => { http = s; } });
+        if (result.verificationRequired) showMessage('Google 仍要求验证。请核对邮箱后打开验证页。', 'error');
+        else if (verified) showMessage('已刷新，可重新尝试生成。验证是否生效以下一次生成为准。', 'success');
+        else showMessage('账号信息已刷新' + (http ? ' · HTTP ' + http : ''), 'success');
         state.balanceChanged?.();
       } catch (error) {
         if (error.googleError) showGoogleError(error.googleError, error.message);
         else showMessage((http && !error.message.includes('HTTP ') ? 'HTTP ' + http + ' · ' : '') + error.message, 'error');
       }
-      finally { state.refreshing.delete(id); renderAccounts(accountUi.accounts); await refreshStatus(); }
+      finally { state.refreshing.delete(id); accountUi.revision++; state.accountFingerprint = null; renderAccounts(accountUi.accounts); await refreshStatus(); }
     }
     const liveProgress = { request: null, retry: null, clock: null, online: false, rows: [] };
     function displayModel(raw, fallback = '模型未知') {
       const name = typeof raw === 'string' ? raw.trim().replace(/^models\//, '').replace(/^(假流式-)?pg-/, '$1') : '';
       return name || fallback;
     }
+    function liveMetrics(row, now = Date.now()) {
+        const idle = row?.lastGrowth != null ? Math.max(0, now - row.lastGrowth) : 0;
+        const stalled = idle >= 10000 && !['saving','stopping'].includes(row.phase);
+        const waiting = row?.phase === 'continuing';
+        const gap = waiting && Number.isFinite(row.roundStart) ? Math.max(0, now - row.roundStart) : idle;
+        const note = waiting ? '等待第 ' + row.round + ' 轮 · ' + Math.floor(gap / 1000) + ' 秒'
+            : stalled ? Math.floor(idle / 1000) + ' 秒无 Token 增长' : '';
+        const ms = now - row?.averageStart;
+        const rate = row?.phase === 'saving' ? row.tokensPerSecond ?? null :
+            ms >= 1000 && row?.generatedTokens > 0 ? row.generatedTokens * 1000 / ms : null;
+        return { rate, note, stalled };
+    }
     function updateProgressClocks() {
       const now = Date.now();
+        for (const { request, rate, gap, badge, status, phase } of liveProgress.meters || []) {
+          const metrics = liveMetrics(request, now);
+          const paused = metrics.stalled && phase !== 'continuing';
+          const speed = metrics.rate === null ? '—' : metrics.rate.toFixed(1);
+          if (rate.textContent !== speed) rate.textContent = speed;
+          rate.className = 'record-rate' + (metrics.rate === null ? '' : ' measured');
+          gap.textContent = metrics.note;
+          badge.textContent = paused ? '等待更新' : status;
+          badge.className = 'progress-phase ' + (paused ? 'waiting' : phase);
+        }
       for (const clock of $('progressRows').querySelectorAll('[data-progress-start]'))
         clock.textContent = '已用 ' + durationLabel(Math.max(0, now - Number(clock.dataset.progressStart)));
     }
+    function stopGenerationButton(key) {
+      const button = node('button', 'stop-generation', '停止');
+      button.type = 'button';
+      button.title = '立即断开这条请求的上游连接，其他任务继续';
+      button.addEventListener('click', async () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        button.textContent = '停止中';
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+          const result = await api('/__ggw/progress/stop', { method:'POST', body:{key}, signal:controller.signal });
+          if (!result?.stopping) throw new Error('未确认停止，请核对生成状态。');
+        } catch (error) {
+          button.disabled = false;
+          button.textContent = '停止';
+          showMessage(error.name === 'AbortError' ? '停止请求超时，请核对生成状态。' : error.message, 'error');
+        } finally { clearTimeout(timeout); }
+      });
+      return button;
+    }
     function renderProgress(requests) {
+      liveProgress.meters = [];
       liveProgress.rows = requests;
       const saved = new Set(state.rows.map((row) => String(row.id)));
       const rows = requests.filter((request) => !saved.has(String(request.id)));
@@ -1218,28 +1424,47 @@
       if (empty && $('progressHint').textContent !== label) $('progressHint').textContent = label;
       const total = empty ? '' : '(' + count(rows.length) + ')';
       if ($('progressTotal').textContent !== total) $('progressTotal').textContent = total;
-      $('progressRows').replaceChildren(...rows.map((request) => {
-        const row = node('article', 'progress-row card'); const name = node('div', 'record-main');
+      const list = $('progressRows');
+      const cards = rows.map((request, i) => {
+        // Keep the button mounted across token updates, but never retarget a click to a different request.
+        const key = request.stopKey;
+        const reuse = key && list.children[i]?.dataset.stopKey === key;
+        const row = reuse ? list.children[i] : node('article', 'progress-row card');
+        const name = reuse ? row.children[0] : node('div', 'record-main');
+        name.replaceChildren();
         const start = numberAtLeastZero(request.startedAt);
         const first = numberAtLeastZero(request.firstOutputMs);
-        name.append(node('div', 'record-model', displayModel(request.model)));
+        const modelName = node('div', 'record-model', modelLabel(displayModel(request.model),request));
+        modelName.title = modelTitle(request); name.append(modelName);
         const meta = [first === null ? '' : '首字 ' + durationLabel(first), thinkingLabel(request, false)];
         name.append(node('div', 'record-meta', meta.filter(Boolean).join(' · ')));
-        const status = request.phase === 'saving' ? '保存中' : request.phase === 'generating' ? '正常生成中' : '等待首字';
+        const phase = ['thinking', 'generating', 'saving', 'continuing', 'stopping'].includes(request.phase) ? request.phase : 'waiting';
+        const status = { waiting:'等待首字', thinking:'思考中', generating:'生成中', saving:'保存中', continuing:'等待上游', stopping:'停止中' }[phase];
+        const gap = node('div','progress-gap','');
+        name.append(gap);
         const time = node('span', 'record-time');
         const finished = numberAtLeastZero(request.durationMs);
         if (finished !== null) time.textContent = '耗时 ' + durationLabel(finished);
         else if (start !== null) time.dataset.progressStart = String(start);
-        const phase = request.phase === 'saving' ? 'saving' : request.phase === 'generating' ? 'generating' : 'waiting';
-        const stats = node('div', 'progress-stats');
+        const stats = reuse ? row.children[2] : node('div', 'progress-stats');
         const speed = numberAtLeastZero(request.tokensPerSecond);
         const rate = node('span', 'record-rate' + (speed === null ? '' : ' measured'), speed === null ? '—' : speed.toFixed(1));
-        rate.title = rateIndicator(request, true).title;
-        rate.dataset.label = request.rateKind === 'average' ? '平均' : '实时';
+        rate.title = '思考和正文 Token ÷ 首次上游成功响应后的时间，含等待';
+        rate.dataset.label = '平均';
         const total = Number.isSafeInteger(request.totalTokens) && request.totalTokens >= 0 ? count(request.totalTokens) : '—';
-        stats.append(time, rate, node('span', 'record-total', total));
-        row.append(name, node('span', 'progress-phase ' + phase, status), stats); return row;
-      }));
+        stats.replaceChildren(time, rate, node('span', 'record-total', total));
+        const badge = reuse ? row.children[1].children[0] : node('span', 'progress-phase ' + phase, status);
+        liveProgress.meters.push({ request, rate, gap, badge, status, phase });
+        if (!reuse) {
+          const actions = node('div', 'progress-actions');
+          actions.append(badge);
+          if (key) { row.dataset.stopKey = key; actions.append(stopGenerationButton(key)); }
+          row.append(name, actions, stats);
+        }
+        return row;
+      });
+      if (list.children.length !== cards.length || cards.some((card, i) => list.children[i] !== card))
+        list.replaceChildren(...cards);
       updateProgressClocks();
       if (!rows.length) { clearInterval(liveProgress.clock); liveProgress.clock = null; }
       else if (liveProgress.clock === null) liveProgress.clock = setInterval(updateProgressClocks, 1000);
@@ -1290,9 +1515,9 @@
       const transfer = rowReplay(String(state.selectedId));
       if (button) {
         const custom = transfer && Array.isArray(transfer.kinds);
-        button.textContent = custom ? replayLabels[transfer.phase] : '回放选中';
+        button.textContent = custom ? replayLabels[transfer.phase] : state.detail?.partialReplayable ? '部分回放' : '回放选中';
         button.dataset.phase = custom ? transfer.phase : '';
-        button.disabled = state.replayBusy || !!custom || !state.detail?.complete || !state.detail.replayable || !selectedReplayKinds().length;
+        button.disabled = state.replayBusy || !!custom || !canReplay(state.detail) || !selectedReplayKinds().length;
       }
       $('archiveReplay').disabled = state.replayBusy;
     }
@@ -1302,9 +1527,7 @@
       const loading = node('div', 'loading-label', '正在读取记录…'); loading.id = 'readerLoading'; loading.setAttribute('role', 'status');
       const error = node('p', 'inline-error panel-body'); error.id = 'detailError'; error.setAttribute('role', 'alert'); error.hidden = true;
       const detail = node('div'); detail.id = 'readerDetail'; detail.hidden = true;
-      const googleError = node('pre', 'result-google-error'); googleError.id = 'resultGoogleError'; googleError.hidden = true;
-      const warning = node('p', 'result-warning'); warning.id = 'resultWarning'; warning.hidden = true;
-      const attempts = node('div'); attempts.id = 'resultAttempts';
+      const warning = node('div', 'result-warning'); warning.id = 'resultWarning'; warning.hidden = true;
       const tabs = node('div', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '查看消息内容');
       for (const view of replayKinds) {
         const tab = node('button', 'tab', viewNames[view]); tab.id = 'tab-' + view; tab.type = 'button'; tab.dataset.view = view;
@@ -1324,9 +1547,9 @@
       const replay = node('button', 'small', '回放选中'); replay.id = 'replayDetail'; replay.type = 'button'; replay.disabled = true;
       replay.addEventListener('click', () => {
         const detail = state.detail;
-        if (!replay.isConnected || !detail?.complete || !detail.replayable || state.selectedId !== recordId || String(detail.id) !== recordId) return;
+        if (!replay.isConnected || !canReplay(detail) || state.selectedId !== recordId || String(detail.id) !== recordId) return;
         const kinds = selectedReplayKinds();
-        if (kinds.length) return armReplay(recordId, detail.model, replay, kinds);
+        if (kinds.length) return armReplay(recordId, detail.model, replay, kinds, detail.partialReplayable);
       });
       replayRow.append(options, replay);
       tools.append(summary, actions); const content = node('pre', 'content'); content.id = 'resultContent'; content.setAttribute('role', 'tabpanel'); content.tabIndex = 0; const hint = node('p', 'replay-hint'); hint.id = 'replayHint';
@@ -1345,12 +1568,12 @@
       if (row) {
         const duration = numberAtLeastZero(row.durationMs);
         const stats = [dateLabel(row.createdAt), duration === null ? '' : '耗时 ' + durationLabel(duration),
-          '总 Token ' + count(row.totalTokens), '正文 ' + count(row.textChars) + ' 字', thinkingLabel(row, true), '工具 ' + count(row.toolCalls)];
+          '总 Token ' + count(row.totalTokens), cacheLabel(row), '正文 ' + count(row.textChars) + ' 字', thinkingLabel(row, true), '工具 ' + count(row.toolCalls)];
         const facts = node('div', 'record-stats');
         for (const fact of stats.filter(Boolean)) facts.append(node('span', '', fact));
         detail.append(facts);
       }
-      detail.append(googleError, warning, attempts, tabs, tools, content, replayRow, hint, files);
+      detail.append(warning, tabs, tools, content, replayRow, hint, files);
       body.append(loading, error, detail); return body;
     }
     function bindViewTab(tab) {
@@ -1362,15 +1585,37 @@
     function rateIndicator(row, compact = false) {
       const speed = numberAtLeastZero(row.tokensPerSecond);
       const rate = node('span', 'record-rate' + (speed === null ? '' : ' measured'),
-        speed === null ? '— Token/s' : (row.rateKind === 'average' ? '平均 ' : '') + speed.toFixed(1) + ' Token/s');
-      rate.title = speed === null ? '暂无足够的上游 Token 计数或计时' : row.rateKind === 'average'
-        ? '上游报告的输出和思考 Token ÷ 本次请求总耗时' : '根据上游实际回传的两次 Token 计数计算';
+        speed === null ? '— Token/s' : '平均 ' + speed.toFixed(1) + ' Token/s');
+      rate.title = speed === null ? '暂无足够的上游 Token 计数或计时' :
+        '思考和正文 Token ÷ 首次上游成功响应后的时间，含等待。旧记录缺少响应时间时从首字起算。';
       if (compact) return rate;
       const block = node('span', 'record-rate-block');
       const divider = node('span', 'record-rate-divider'); divider.setAttribute('aria-hidden', 'true');
       const duration = numberAtLeastZero(row.durationMs);
       const time = node('span', 'record-time', '耗时 ' + (duration === null ? '—' : durationLabel(duration)));
       block.append(rate, divider, time); return block;
+    }
+    function effortLabel(row) {
+        const value = row?.thinkingControl;
+        if (!value) return '';
+        const levels = {MINIMAL:'Minimal', LOW:'Low', MEDIUM:'Medium', HIGH:'High', XHIGH:'Xhigh',
+            DEFAULT:'Default', PENDING:'Pending', UNSENT:'Unsent', UNKNOWN:'Unknown'};
+        if (value.startsWith('BUDGET:')) return value === 'BUDGET:-1' ? 'Dynamic' : 'Budget' + value.slice(7);
+        return levels[value] || 'Unknown';
+    }
+    function modelLabel(name, row) {
+        const suffix = effortLabel(row);
+        return suffix ? name.replace(/-(minimal|low|medium|high|xhigh|default)$/i, '') + '-' + suffix : name;
+    }
+    function modelTitle(row) {
+        return modelLabel(row.model || '未知模型', row) + (row.controlReconstructed ? '（按旧请求推算）' : '');
+    }
+    function cacheLabel(row) {
+      const input = row.inputTokens, cached = row.cacheTokens;
+      if (!Number.isSafeInteger(input) || input <= 0) return '';
+      const hit = Number.isSafeInteger(cached) && cached >= 0 && cached <= input
+        ? count(cached) + ' Token（' + (100 * cached / input).toFixed(1) + '%）' : '未报告';
+      return '输入 ' + count(input) + ' Token · 缓存 ' + hit;
     }
     function thinkingLabel(row, archived) {
       const chars = row.thoughtChars > 0 ? count(row.thoughtChars) + ' 字' : '';
@@ -1385,6 +1630,73 @@
       const key = String(row.status || '').toLowerCase();
       if (row.httpStatus === 499 || ['cancelled', 'canceled', 'disconnected', 'interrupted', 'partial', 'truncated'].includes(key)) return 'warning';
       return 'error';
+    }
+    function httpLabel(code) {
+      return Number.isInteger(code) && code >= 100 && code <= 599 ? 'HTTP ' + code : '';
+    }
+    // Only the terminal outcome belongs in this view. Keep the per-attempt
+    // diagnostics in the original record and its JSON export.
+    function failureInfo(detail) {
+      const last = detail.upstreamResponses?.at(-1);
+      const raw = String(detail.warning || '').trim();
+      const local = detail.httpStatus === 499 || /^ARCHIVE_/.test(detail.status || '');
+      const google = local ? null : detail.googleError || last?.googleError;
+      const previous = google?.source === 'previous';
+      const upstream = google?.httpStatus ?? (!local && !previous && last?.httpStatus >= 400 ? last.httpStatus : null);
+      const code = upstream >= 400 ? upstream : google?.localStatus ?? detail.httpStatus;
+      const original = String(google?.message || raw).trim();
+      const status = google?.status;
+      const title = [previous ? 'Google 上次错误' : google || upstream ? 'Google' : '',
+        upstream >= 400 ? httpLabel(upstream) : !google && code >= 400 ? httpLabel(code) : '', status].filter(Boolean).join(' · ');
+      const reset = original.match(/stream was reset:\s*([A-Z_]+)/i);
+      const verification = !previous && /must be verified|verification required|Google 要求验证/i.test(original);
+      let reason = '';
+      if (previous) reason = '上次请求触发了地区暂停，本次请求未发送。';
+      else if (reset) reason = 'HTTP/2 连接中的请求流已被重置，无法确定由哪一端发起。';
+      else if (verification) reason = '你的账号需要先完成验证，才能继续使用 Gemini API。';
+      else if (/[\u4e00-\u9fff]/.test(original)) reason = '';
+      else if (/high demand|overloaded/i.test(original)) reason = '当前模型请求量很大。高峰通常只持续一段时间，请稍后重试。';
+      else if (/missing required authentication credential/i.test(original)) reason = '请求缺少有效的身份凭据。需要有效的 OAuth 2 访问令牌、登录 Cookie 或其他身份凭据。';
+      else if (/caller does not have permission/i.test(original)) reason = '当前账号没有执行这项操作的权限。';
+      else if (/request contains an invalid argument/i.test(original)) reason = '请求中含有无效参数。';
+      else if (/service is currently unavailable/i.test(original)) reason = '服务暂时不可用。';
+      else if (/proof\.mint/i.test(original)) reason = '本地签名组件拒绝了本次请求。';
+      else if (/owned signer|signer channel closed/i.test(original)) reason = '本地签名组件未启动或已关闭。';
+      else if (/client disconnected/i.test(original)) reason = '客户端已断开连接。';
+      else if (/PROHIBITED_CONTENT|SAFETY/i.test(original)) reason = '内容受到安全限制。';
+      else if (/model turn/i.test(original)) reason = '末条消息是模型回复，请检查预设末尾的预填内容。';
+      else if (/not valid JSON|invalid JSON/i.test(original)) reason = '请求的 JSON 格式无效。';
+      else if (/budget 0 is invalid|only works in thinking mode/i.test(original)) reason = '该模型不支持关闭思考。';
+      else if (/region not supported|location is not supported/i.test(original)) reason = '当前地区不支持这项服务。';
+      else if (/tokens allowed|context length|token limit/i.test(original)) reason = '请求超出了模型的上下文长度限制。';
+      else if (/prepayment credits/i.test(original)) reason = '预付额度不足。';
+      else if (/socket hang up|reset by peer/i.test(original)) reason = '连接被对端中断。';
+      else if (/timed? ?out|timeout/i.test(original)) reason = '请求超时。';
+      else reason = ({
+        400: '请求参数无效。', 401: '本次请求未通过身份认证。', 403: '请求被拒绝，可能缺少所需权限。',
+        404: '未找到接口或模型。', 429: '请求受到频率或额度限制。', 499: '请求已取消或客户端已断开。',
+        502: '未取得完整有效的上游响应。', 503: '服务暂时不可用，请稍后重试。',
+        504: '等待上游响应超时。', 524: '连接超时。'
+      })[code] || '本次请求未完成。';
+      return { title, original: reset && !google?.message ? reset[0] : original, reason, verification };
+    }
+    function renderResultNotice(detail) {
+      const box = $('resultWarning');
+      box.replaceChildren();
+      if (detail.complete) {
+        const warning = detail.warning || (!detail.replayable ? '这条记录暂不可取回。' : '');
+        box.hidden = !warning;
+        box.dataset.kind = 'warning';
+        box.textContent = warning;
+        return;
+      }
+      const { title, original, reason, verification } = failureInfo(detail);
+      box.hidden = false;
+      box.dataset.kind = recordTone(detail);
+      if (title) box.append(node('strong', '', title));
+      if (original) box.append(node('div', 'original', original));
+      if (reason && reason !== original) box.append(node('div', 'translation', reason));
+      if (verification) box.append(verificationLink());
     }
     function renderRows(keepReader = false) {
       const list = $('recordList');
@@ -1404,20 +1716,26 @@
         item.id = 'record-toggle-' + id;
         if (id === state.selectedId) item.setAttribute('aria-controls', 'record-detail-' + id);
         const main = node('span', 'record-main');
-        main.append(node('span', 'record-model', displayModel(row.model)));
+        const modelName = node('span', 'record-model', modelLabel(displayModel(row.model),row));
+        modelName.title = modelTitle(row); main.append(modelName);
         const status = node('span', 'record-final');
         const failed = recordTone(row) === 'error';
         status.append(node('span', row.complete ? 'pill good' : failed ? 'pill warning failed' : 'pill warning', statusLabel(row)));
+        const divider = node('span', 'record-rate-divider'); divider.setAttribute('aria-hidden', 'true');
+        const code = httpLabel(row.httpStatus) || (row.complete ? 'HTTP 200' : '未记录');
+        const badge = node('span', 'record-http', code);
+        badge.title = '网关记录的状态码，展开查看上游详情';
+        status.append(divider, badge);
         item.append(main, rateIndicator(row), status);
         item.addEventListener('click', () => loadDetail(id));
-        // The row action always sends this ID alone; only the expanded reader may supply kinds.
+        // Incomplete results require a separate explicit text-only action.
         const replay = node('button', 'small record-replay', '回放');
         replay.type = 'button'; replay.id = 'record-replay-' + id;
-        replay.disabled = !row.complete || !row.replayable;
+        replay.disabled = !canReplay(row);
         replay.setAttribute('aria-label', '完整回放 ' + displayModel(row.model, '此记录'));
         replay.title = replay.disabled ? '记录不完整或不可回放' : '回放整条记录';
         replay.addEventListener('click', () => {
-          if (replay.isConnected && !replay.disabled && !state.clearBusy) return armReplay(id, row.model, replay);
+          if (replay.isConnected && !replay.disabled && !state.clearBusy) return armReplay(id, row.model, replay, null, row.partialReplayable);
         });
         line.append(item, replay); entry.append(line); if (id === state.selectedId) entry.append(recordReader(id));
         if (beforeHeld) list.insertBefore(entry, held); else list.append(entry);
@@ -1683,6 +2001,9 @@
       for (const item of replayUI.active.values()) if (String(item.resultId) === id) return item;
       return replayUI.finals.get(id);
     }
+    function canReplay(row) {
+      return !!(row && (row.complete && row.replayable || !row.complete && row.partialReplayable && row.httpStatus === 503));
+    }
     function paintReplayButtons() {
       for (const row of state.rows.slice(0, 10)) {
         const id = String(row.id);
@@ -1690,11 +2011,12 @@
         if (!button) continue;
         const transfer = rowReplay(id);
         const phase = transfer?.phase || '';
-        const label = replayLabels[phase] || '回放';
+        const label = replayLabels[phase] || (row.partialReplayable ? '部分回放' : '回放');
         button.textContent = label; button.dataset.phase = phase;
-        button.disabled = !row.complete || !row.replayable || Boolean(phase);
-        button.title = phase ? (phase === 'completed' ? '本机网关已发送回放响应' : label) : button.disabled ? '记录不完整或不可回放' : '回放整条记录';
-        button.setAttribute('aria-label', (phase ? label : '完整回放') + ' ' + displayModel(row.model, '此记录'));
+        button.disabled = !canReplay(row) || Boolean(phase);
+        button.title = phase ? (phase === 'completed' ? '本机网关已发送回放响应' : label) : button.disabled ? '记录不完整或不可回放' :
+          row.partialReplayable ? '只回放已收到的正文，结尾可能缺失' : '回放整条记录';
+        button.setAttribute('aria-label', (phase || row.partialReplayable ? label : '完整回放') + ' ' + displayModel(row.model, '此记录'));
       }
     }
     function paintReplay() {
@@ -1705,7 +2027,7 @@
       $('armedReplayModel').textContent = waiting ? '等待 ' + displayModel(replay.model) + ' 的下一次请求 · ' + (kinds || '完整回放') : '';
       $('armedModel').textContent = waiting ? displayModel(replay.model) : '';
       $('armedModel').title = $('armedReplayModel').textContent;
-      $('armedSelection').textContent = waiting && kinds ? '选段 · ' + kinds : '';
+      $('armedSelection').textContent = waiting && replay.partialText ? '部分回放 · 仅正文' : waiting && kinds ? '选段 · ' + kinds : '';
       if (waiting) $('liveBody').scrollTop = 0;
       const entries = [...replayUI.active.values(), ...replayUI.finals.values()].filter((item) => item.phase !== 'waiting');
       const panel = $('replayActivity');
@@ -1794,9 +2116,12 @@
       } catch (error) { showMessage(error.message, 'error'); }
       finally { button.disabled = false; endReplayMutation(); }
     }
-    async function armReplay(id, model, button, kinds) {
-      if (state.replayBusy) return; state.replayBusy = true; state.replayRevision++; button.disabled = true;
-      const body = kinds ? { resultId: id, kinds } : { resultId: id };
+    async function armReplay(id, model, button, kinds, partialText = false) {
+      if (state.replayBusy) return;
+      if (partialText && !window.confirm('该请求以 HTTP 503 结束，正文可能缺少结尾。下一次 ' + displayModel(model) +
+          ' 请求将只收到已保存的正文，不含思考和工具调用。确定部分回放吗？')) return;
+      state.replayBusy = true; state.replayRevision++; button.disabled = true;
+      const body = partialText ? { resultId: id, partialText: true, kinds: ['text'] } : kinds ? { resultId: id, kinds } : { resultId: id };
       try {
         const reply = await api('/__ggw/replay/arm', { method: 'POST', body });
         renderReplayStatus(reply, true);
@@ -1811,39 +2136,20 @@
         const detail = await api('/__ggw/results/' + encodeURIComponent(id)); if (sequence !== state.detailSequence) return;
         if (String(detail.id) !== id || !detail.views || !Object.prototype.hasOwnProperty.call(detail, 'native')) throw new Error('记录内容不完整，请刷新列表后重试。');
         state.detail = detail;
-        const warnings = []; if (!detail.complete) warnings.push('这是未完成记录，可能只包含残片，不能完整取回。'); else if (!detail.replayable) warnings.push('这条记录暂不可取回。'); if (detail.warning && detail.warning !== detail.googleError?.message) warnings.push(String(detail.warning));
-        // A failed round and a later successful response may coexist in the same record.
-        if (Array.isArray(detail.upstreamResponses)) for (const attempt of detail.upstreamResponses) {
-          if (typeof attempt?.localNote !== 'string' || !attempt.localNote) continue;
-          const code = Number.isInteger(attempt.httpStatus) ? attempt.httpStatus : null;
-          const note = node('p', 'result-attempt', '上游第 ' + count(attempt.round) + ' 轮 · HTTP ' + count(code) + '：' + attempt.localNote);
-          const failed = attempt.googleError || code === 0 || code >= 400;
-          note.dataset.kind = failed ? 'error' : detail.complete && code >= 200 && code < 300 ? 'ok' :
-            detail.status && recordTone(detail) === 'error' ? 'error' : 'warning';
-          $('resultAttempts').append(note);
-        }
-        const googleError = detail.googleError;
-        const hasGoogleError = googleError && (Number.isInteger(googleError.httpStatus) || googleError.status || googleError.message || googleError.redirectTarget);
-        $('resultGoogleError').textContent = hasGoogleError
-          ? (googleError.source === 'previous' ? 'Google 原始错误（触发本地暂停的上次请求）' : 'Google 原始错误')
-            + (Number.isInteger(googleError.httpStatus) ? ' · HTTP ' + googleError.httpStatus : '')
-            + (googleError.status ? ' · ' + googleError.status : '') + (googleError.message ? '\n' + googleError.message : '')
-          : '';
-        $('resultGoogleError').hidden = !hasGoogleError;
-        $('resultWarning').dataset.kind = hasGoogleError ? 'error' : recordTone(detail);
-        $('resultWarning').textContent = warnings.join('\n'); $('resultWarning').hidden = !warnings.length;
-        const replayable = detail.complete && detail.replayable;
+        renderResultNotice(detail);
+        const replayable = canReplay(detail);
         let firstAvailable;
         for (const kind of replayKinds) {
           const value = detail.views[kind];
           const available = kind === 'tools' ? Array.isArray(value) && value.length > 0 : typeof value === 'string' && value.length > 0;
           if (available && !firstAvailable) firstAvailable = kind;
           const input = $('replay-' + kind);
-          input.disabled = !replayable || !available;
+          input.disabled = !replayable || !available || (detail.partialReplayable === true && kind !== 'text');
           input.checked = !input.disabled;
         }
         updateReplayButton();
-        $('replayHint').textContent = replayable ? '下一次同模型请求会按原顺序收到勾选内容。' : '这条记录仅供查看、复制或保存。';
+        $('replayHint').textContent = detail.partialReplayable ? '部分回放仅含正文，下一次同模型请求会收到这段内容。' :
+          replayable ? '下一次同模型请求会按原顺序收到勾选内容。' : '这条记录仅供查看、复制或保存。';
         $('readerDetail').hidden = false; setView(firstAvailable || 'text');
       } catch (error) { if (sequence === state.detailSequence) errorAt('detailError', error.message); }
       finally { if (sequence === state.detailSequence) $('readerLoading').hidden = true; }

@@ -27,6 +27,14 @@ class WindowsCookieRotationTest {
     private val seed = CookieSeed("LSID", "test-seed", "accounts.google.com")
 
     @Test
+    fun readinessDistinguishesMissingExpiredAndWrongScopeWithoutNetwork() {
+        assertEquals("missing", rotationReadiness(emptyList(), 10_000))
+        assertEquals("expired", rotationReadiness(listOf(seed.copy(expires = 10)), 10_000))
+        assertEquals("scope", rotationReadiness(listOf(seed.copy(domain = "aistudio.google.com")), 10_000))
+        assertEquals("ready", rotationReadiness(listOf(seed), 10_000))
+    }
+
+    @Test
     fun sendsOnlyLiveCookiesInScopeAndReturnsUpdates() = runBlocking {
         lateinit var sent: Request
         val update = "__Secure-1PSIDTS=test-response; Domain=.google.com; Path=/; Secure"

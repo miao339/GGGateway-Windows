@@ -104,6 +104,8 @@ def main():
             for name in ("LICENSE", "NOTICE.md", "README.md"):
                 add_bytes(archive, name, (ROOT / name).read_bytes())
             add_bytes(archive, "使用说明.txt", (ROOT / "portable/使用说明.txt").read_bytes())
+            for name in ("index.js", "manifest.json"):
+                add_bytes(archive, "gggateway-monitor/" + name, (ROOT / "integrations/gggateway-monitor" / name).read_bytes())
             for name in LICENSE_FILES:
                 add_bytes(archive, "licenses/" + name, (ROOT / "licenses" / name).read_bytes())
             add_bytes(archive, "vendor/GGGateway/LICENSE", (ROOT / "vendor/GGGateway/LICENSE").read_bytes())

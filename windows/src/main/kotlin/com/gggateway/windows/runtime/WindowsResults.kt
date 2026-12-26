@@ -25,6 +25,21 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 
+// WireEncoder.ConfigSlot.THINKING is private. Read only the final numeric controls.
+// Slot 0 requests thought output and says nothing about the effort.
+internal fun windowsThinkingControl(wire: JsonArray): String {
+    val config = wire.at(WireEncoder.CONFIG).at(16)
+    return when (config.at(3).integer) {
+        1 -> "LOW"
+        2 -> "MEDIUM"
+        3 -> "HIGH"
+        4 -> "MINIMAL"
+        6 -> "XHIGH"
+        null -> config.at(1).integer?.let { "BUDGET:$it" } ?: "DEFAULT"
+        else -> "UNKNOWN"
+    }
+}
+
 @Serializable
 internal data class WindowsRawResponse(
     val accountId: String, val upstreamModel: String, val round: Int, val httpStatus: Int,
@@ -39,7 +54,10 @@ internal data class WindowsRawArchive(
 )
 
 @Serializable
-internal data class WindowsResultTiming(val durationMs: Long, val firstOutputMs: Long? = null, val observedTokensPerSecond: Double? = null)
+internal data class WindowsResultTiming(val durationMs: Long, val firstOutputMs: Long? = null,
+    val observedTokensPerSecond: Double? = null,
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val responseMs: Long? = null)
 
 @Serializable
 internal data class WindowsResultRecord(
@@ -54,8 +72,22 @@ internal data class WindowsResultRecord(
     @OptIn(ExperimentalSerializationApi::class)
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val googleError: GoogleNativeErrorDetails? = null,
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val thinkingControl: String? = null,
 ) {
     override fun toString(): String = "WindowsResultRecord(redacted)"
+
+    // A later 503 can follow a fully received round. Never offer a thought-only
+    // result, a blocked response, or a locally broken archive as visible text.
+    fun hasPartialText(): Boolean {
+        if (complete || httpStatus != 503 || status != InvocationStatus.ERROR.name ||
+            rawArchives.none { it.response?.httpStatus == 200 && it.eof } ||
+            native["promptFeedback"]["blockReason"].text?.let { it != "BLOCK_REASON_UNSPECIFIED" } == true) return false
+        val candidate = native["candidates"].items.singleOrNull() ?: return false
+        if (candidate["finishReason"].text !in listOf(null, "MAX_TOKENS", "CONTINUATION", "STOP")) return false
+        return candidate["content"]["parts"].items.any { it["thought"].boolean != true && !it["text"].text.isNullOrBlank() }
+    }
 }
 
 /** Own candidate records only. Archive failure is explicit; no silent diagnostic-size truncation. */
@@ -101,6 +133,25 @@ internal class WindowsResultStore(
 
     val version: String get() = retention.version
     val versions get() = retention.versions
+
+    // Reuse only the five immutable, redacted summaries while the live progress cursor changes.
+    private var monitorVersion: String? = null
+    private var monitorRows = emptyList<JsonObject>()
+    private val monitorFields = setOf("id", "createdAt", "model", "status", "complete", "httpStatus",
+        "durationMs", "firstOutputMs", "responseMs", "outputTokens", "tokensPerSecond", "rateKind",
+        "thinkingControl", "controlReconstructed", "thoughtTokens", "partialReplayable", "manualStop")
+
+    fun recentMeasurements(): List<JsonObject> = synchronized(lock) {
+        if (monitorVersion == version) return@synchronized monitorRows
+        retention.snapshot {
+            val previous = monitorRows.associateBy { it["id"].text }
+            monitorRows = resultIds().take(5).map { id ->
+                previous[id] ?: JsonObject(listedSummary(id).filterKeys { it in monitorFields })
+            }
+            monitorVersion = version
+            monitorRows
+        }
+    }
 
     // Published result IDs are immutable. Only cache the base model, never the request or response.
     @Serializable private data class ModelHeader(val id: String, val upstreamModel: CatalogModel)
@@ -178,6 +229,15 @@ internal class WindowsResultStore(
         if (record.complete && Files.exists(destination.resolve(UNCOMMITTED_RESULT), NOFOLLOW_LINKS))
             record = record.copy(status = "ARCHIVE_FAILED", complete = false, warning = "结果发布没有完整结束，禁止回放。")
         if (record.complete) validateComplete(record)
+        else if (record.hasPartialText()) {
+            try {
+                if (Files.exists(failure, NOFOLLOW_LINKS) || Files.exists(destination.resolve(UNCOMMITTED_RESULT), NOFOLLOW_LINKS))
+                    throw GatewayFailure(409, "部分结果归档未正常结束。")
+                validateRaw(record)
+            } catch (invalid: GatewayFailure) {
+                record = record.copy(status = "ARCHIVE_INVALID", warning = invalid.message)
+            }
+        }
         record
     }
 
@@ -185,6 +245,13 @@ internal class WindowsResultStore(
     fun requireReplayable(record: WindowsResultRecord) {
         val current = read(record.id)
         if (!current.complete || current != record) throw GatewayFailure(409, "指定结果已改变或不完整，禁止取回；没有重新生成。")
+    }
+
+    fun requireArmedReplayable(record: WindowsResultRecord) {
+        if (record.complete) return requireReplayable(record)
+        val current = read(record.id)
+        if (!current.hasPartialText() || current != record)
+            throw GatewayFailure(409, "部分正文不可用或记录已经改变，没有请求上游。")
     }
 
     fun detail(record: WindowsResultRecord): JsonObject {
@@ -218,8 +285,13 @@ internal class WindowsResultStore(
     }
 
     private fun validateComplete(record: WindowsResultRecord) {
-        if (record.status != InvocationStatus.SUCCESS.name || record.httpStatus != 200 || !hasTerminal(record.native) ||
-            record.nativeChunks.isEmpty() || record.rawRounds.isEmpty() || record.rawRounds.distinct().size != record.rawRounds.size ||
+        if (record.status != InvocationStatus.SUCCESS.name || record.httpStatus != 200 || !hasTerminal(record.native))
+            throw GatewayFailure(409, "结果缺少完整结束状态，禁止取回。")
+        validateRaw(record)
+    }
+
+    private fun validateRaw(record: WindowsResultRecord) {
+        if (record.nativeChunks.isEmpty() || record.rawRounds.isEmpty() || record.rawRounds.distinct().size != record.rawRounds.size ||
             record.rawArchives.map { it.name } != record.rawRounds || record.rawArchives.none { (it.response?.httpStatus ?: 200) == 200 })
             throw GatewayFailure(409, "结果缺少完整结束状态或原始档案，禁止取回。")
         var total = 0L
@@ -238,6 +310,29 @@ internal class WindowsResultStore(
         }
     }
 
+    // Older archives: reapply the converter to settings only, never re-send or modify messages.
+    private fun historicControl(record: WindowsResultRecord): String? {
+        if ((!record.complete && record.rawArchives.none { it.response != null }) || record.request.isEmpty()) return null
+        val catalog = Catalog(listOf(CatalogEntry(record.upstreamModel, emptySet())), false)
+        val spec = WindowsModelSelection.resolve(catalog, record.model) ?: return null
+        return try {
+            val request = buildJsonObject {
+                if (record.protocol == ApiProtocol.GEMINI) {
+                    for (key in listOf("generationConfig", "generation_config")) record.request[key]?.let { put(key, it) }
+                    put("contents", buildJsonArray { add(buildJsonObject { put("parts", buildJsonArray {
+                        add(buildJsonObject { put("text", ".") })
+                    }) }) })
+                } else {
+                    for (key in listOf("thinking", "thinkingLevel", "thinking_level", "thinkingBudget", "thinking_budget",
+                        "reasoning_effort", "reasoning", "extra_body")) record.request[key]?.let { put(key, it) }
+                    put("messages", buildJsonArray { add(buildJsonObject { put("role", "user"); put("content", ".") }) })
+                }
+            }
+            val body = RequestConversion.gemini(record.protocol, request, spec, ThoughtSignatures())
+            windowsThinkingControl(WireEncoder.encode(body, spec.model.name))
+        } catch (_: Exception) { null }
+    }
+
     private fun summary(record: WindowsResultRecord): JsonObject {
         val view = views(record.native)
         val usage = record.native["usageMetadata"]
@@ -245,11 +340,23 @@ internal class WindowsResultStore(
         val thoughtTokens = usage["thoughtsTokenCount"].long?.takeIf { it > 0 }
         return withTiming(buildJsonObject {
             put("id", record.id); put("createdAt", record.createdAt); put("model", record.model)
+            val control = record.thinkingControl ?: historicControl(record)
+            if (control != null && (control in CatalogModel.canonicalThinkingLevels ||
+                control in setOf("DEFAULT", "UNKNOWN", "UNSENT") || control.matches(Regex("BUDGET:(-1|[0-9]{1,10})")))) {
+                put("thinkingControl", control)
+                if (record.thinkingControl == null) put("controlReconstructed", true)
+            }
             put("status", record.status); put("complete", record.complete); put("replayable", record.complete); put("httpStatus", record.httpStatus)
+            if (record.hasPartialText()) put("partialReplayable", true)
+            if (record.httpStatus == 499 && record.warning == MANUAL_STOP_REASON) put("manualStop", true)
             put("textChars", view["text"]!!.jsonPrimitive.content.codePointCount(0, view["text"]!!.jsonPrimitive.content.length))
             put("thoughtChars", view["thought"]!!.jsonPrimitive.content.codePointCount(0, view["thought"]!!.jsonPrimitive.content.length))
             put("toolCalls", view["tools"]!!.jsonArray.size)
             usage["totalTokenCount"].long?.takeIf { it >= 0 }?.let { put("totalTokens", it) }
+            usage["promptTokenCount"].long?.takeIf { it > 0 }?.let { input ->
+                put("inputTokens", input)
+                usage["cachedContentTokenCount"].long?.takeIf { it in 0..input }?.let { put("cacheTokens", it) }
+            }
             outputTokens?.let { put("outputTokens", it) }
             thoughtTokens?.let { put("thoughtTokens", it) }
             record.warning?.let { put("warning", it) }
@@ -283,6 +390,8 @@ internal class WindowsResultStore(
         private var ended = false
         private var response: WindowsRawResponse? = null
         private var googleError: GoogleNativeErrorDetails? = null
+        private var control = "UNSENT"
+        @Synchronized override fun thinkingControl(control: String) { this.control = control }
 
         @Synchronized override fun response(accountId: String, upstreamModel: String, round: Int, httpStatus: Int) {
             check(!ended)
@@ -404,7 +513,7 @@ internal class WindowsResultStore(
             val native = GenerationChunk(parts.result(), reason, if (isSafetyFinish(reason)) blockMessage else message, feedback, usage, responseId).gemini(grounding.json())
             val complete = status == InvocationStatus.SUCCESS && code == 200 && hasTerminal(native) && archiveFailure == null && raw.isNotEmpty() && chunks.isNotEmpty()
             var record = WindowsResultRecord(id, created, spec.requestId, spec.model, protocol, request, status.name, complete,
-                native, chunks.toList(), raw.map { it.name }, if (complete) null else archiveFailure ?: error ?: "仅保存了本地收到的残片，不能完整取回。", code, archives, timing, googleError)
+                native, chunks.toList(), raw.map { it.name }, if (complete) null else archiveFailure ?: error ?: "仅保存了本地收到的残片，不能完整取回。", code, archives, timing, googleError, control)
             if (budgetDisabled) return saveFailure(record, archiveFailure!!)
             if (complete) try { validateComplete(record) } catch (_: Exception) {
                 archiveFailure = "发布前原始档案校验失败，禁止取回。"
@@ -464,16 +573,16 @@ internal class WindowsResultStore(
             if (timing == null || timing.durationMs < 0) return summary
             val generated = Usage.count(summary["outputTokens"].long?.coerceAtLeast(0) ?: 0,
                 summary["thoughtTokens"].long?.coerceAtLeast(0) ?: 0)
-            val success = summary["complete"].boolean == true
-            val observed = timing.observedTokensPerSecond?.takeIf { success && it.isFinite() && it > 0 }
-            val average = if (success && timing.durationMs > 0 && generated > 0) generated * 1000.0 / timing.durationMs else null
+            val start = timing.responseMs ?: timing.firstOutputMs
+            val elapsed = start?.let { timing.durationMs - it }
             return buildJsonObject {
-                summary.forEach { (key, value) -> put(key, value) }
+                summary.filterKeys { it != "rateKind" && it != "tokensPerSecond" }.forEach { (key, value) -> put(key, value) }
                 put("durationMs", timing.durationMs)
                 timing.firstOutputMs?.takeIf { it in 0..timing.durationMs }?.let { put("firstOutputMs", it) }
-                (observed ?: average)?.let {
-                    put("tokensPerSecond", it)
-                    put("rateKind", if (observed != null) "observed" else "average")
+                timing.responseMs?.let { put("responseMs", it) }
+                if (elapsed != null && elapsed in 1..timing.durationMs && generated > 0) {
+                    put("tokensPerSecond", generated * 1000.0 / elapsed)
+                    put("rateKind", "average")
                 }
             }
         }
