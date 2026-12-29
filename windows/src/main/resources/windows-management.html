@@ -224,6 +224,10 @@
     .account { padding: 12px 0; border-top: 1px solid var(--faint-line); }
     .account-top, .account-bottom, .account-actions { display: flex; align-items: center; gap: 6px; }
     .account-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .account-top { flex-wrap: wrap; gap: 4px; }
+    .account-top .account-name { min-width: 3em; }
+    .account-top .account-reset { flex: none; min-height: 30px; padding: 3px 5px; font-size: 12px; }
+    .account-top .account-reset:not(:disabled) { color: var(--accent); }
     .account-email { font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 3px; }
     .account-bottom { justify-content: space-between; flex-wrap: wrap; margin-top: 6px; }
     .account-actions { gap: 1px; flex-wrap: wrap; }
@@ -555,6 +559,15 @@
     #balancePage .summary { margin-top: 21px; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 5px 20px; }
     #balancePage .summary h2 { font-size: 17px; }
     #balancePage .summary .subtle { font-family: var(--sans); }
+    .decision-ref { margin: 24px 0 8px; border-top: 1px solid var(--line); padding-top: 18px; }
+    .decision-ref h3 { font: 600 15px/1.5 var(--sans); }
+    .decision-ref .balance-note { margin: 5px 0 10px; line-height: 1.65; }
+    .decision-rows { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+    .decision-rows .balance-grid:last-child { border-bottom: 0; }
+    .decision-rows .balance-value .ref-label { display: block; font-size: 12px; }
+    .decision-rows .balance-id { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    .decision-rows .balance-id small { display: block; color: var(--muted); font-weight: 400; }
+    .balance-id .balance-failed { display:block; flex-basis:100%; line-height:1.5; margin-top:3px; overflow-wrap:anywhere; }
     .balance-note { font-size: 13px; color: var(--muted); margin: 5px 0 18px; }
     .balance-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(140px,.65fr) minmax(218px,1fr); gap: 20px 5%; padding: 14px 12px; border-bottom: 1px solid var(--line); align-items: center; }
     .balance-columns { font-size: 12px; color: var(--muted); padding-block: 9px; border-block: 1px solid var(--edge); }
@@ -779,7 +792,7 @@
               <div class="form-field">
                 <label for="monitorPort">酒馆网页端口</label>
                 <input id="monitorPort" type="number" min="1" max="65535" step="1" required placeholder="例如 8000" aria-describedby="monitorHint">
-                <span class="subtle" id="monitorHint">仅填写可信的本机 HTTP 酒馆端口。该端口的网页可查看生成状态、停止生成和安排回放。请勿填写网关端口。</span>
+                <span class="subtle" id="monitorHint">仅填写可信的本机 HTTP 酒馆端口。该端口的网页可查看生成状态、停止生成、安排回放，并可自带项目密钥发起评分。请勿填写网关端口。</span>
               </div>
               <div class="button-row">
                 <button id="monitorAllow" type="submit" class="small primary">允许此端口</button>
@@ -811,9 +824,9 @@
       </section>
       <section class="storage" aria-labelledby="storageTitle">
         <div class="label" id="storageTitle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15l3-10h12l3 10v5H3ZM3 14h18M7 17h1m3 0h1"/></svg>档案空间</div>
-        <progress id="archiveBudget" max="100000000" value="0" aria-label="生成记录和上游诊断已用空间"></progress>
+        <progress id="archiveBudget" max="200000000" value="0" aria-label="生成记录和上游诊断已用空间"></progress>
         <div class="between storage-foot">
-          <span><strong id="storageSize">—</strong> / 100 MB</span>
+          <span><strong id="storageSize">—</strong> / <span id="storageLimit">200 MB</span></span>
           <button id="clearResults" type="button" class="small quiet danger" title="清空生成记录和上游诊断，24 小时后删除">清空记录</button>
         </div>
         <span id="storagePending" class="subtle" hidden></span>
@@ -867,7 +880,7 @@
           <h2>本机估算 <span id="balanceCount" class="subtle"></span></h2>
           <span class="subtle" id="balanceTime" role="status"></span>
         </div>
-        <p class="balance-note">每日北京时间 16:00 重置。只统计 GGGateway 的本机用量，不含其他地方的使用。</p>
+        <p class="balance-note">每日北京时间 16:00 重置。只统计本机。失败或取消也计次，未登录除外。优先用上游返回的用量，缺失时按本次请求估算输入 Token。</p>
         <p class="result-warning" id="balanceWarning" hidden></p>
         <p class="inline-error" id="balanceError" role="alert" hidden></p>
         <div class="balance-grid balance-columns" aria-hidden="true">
@@ -875,9 +888,27 @@
         </div>
         <div id="balanceRows"></div>
         <footer>按启用账号的模型目录和套餐汇总。Neon 的 Ultra 日上限按约 1333 万 Token 估算。每个账号的次数或 Token 任一用尽，该模型在此账号上的可用余额即为零。仅供参考，不代表上游实时余额。</footer>
+        <section class="decision-ref" aria-labelledby="decisionTitle">
+          <h3 id="decisionTitle">评分模型 · 官方免费层参考</h3>
+          <p class="balance-note">从酒馆网页调用时，先在「酒馆悬浮窗」允许该端口。龙血玄黄可选 Gemini 协议，使用浏览器直连 <code>http://127.0.0.1:2333/v1beta/decisions</code>。在数据库评分设置中填写独立的 <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Gemini API Key</a>。请先确认项目是否启用计费。</p>
+          <p class="balance-note">开启后，网关将评分输入和题目发给 Google，不保存评分密钥或内容。评分不使用聊天账号、回放或聊天余额。下方列出项目参考上限，实际剩余额度未知。</p>
+          <div class="decision-rows">
+            <article class="balance-grid">
+              <div class="balance-id">Gemini Decision 2<small>gemini-decision-2</small></div>
+              <div class="balance-value"><span class="ref-label">每项目日上限</span><b>10,000</b> 次</div>
+              <div class="balance-value"><span class="ref-label">每分钟上限</span><b>200</b> 次 · <b>50,000</b> Token</div>
+            </article>
+            <article class="balance-grid">
+              <div class="balance-id">Gemini Decision 1<small>gemini-decision-1</small></div>
+              <div class="balance-value"><span class="ref-label">每项目日上限</span><b>10,000</b> 次</div>
+              <div class="balance-value"><span class="ref-label">每分钟上限</span><b>200</b> 次 · <b>50,000</b> Token</div>
+            </article>
+          </div>
+          <p class="balance-note">Google 开发者 API 按项目计算额度，每日按太平洋时间零点重置。无法按本机登录账号数相加。<a href="https://aistudio.google.com/docs/rate-limits" target="_blank" rel="noopener noreferrer">查看官方限额</a></p>
+        </section>
       </section>
       <div id="recordsPage">
-      <span id="resultsSummary" class="sr-only">每页十条 · 最多保存 100 MB</span>
+      <span id="resultsSummary" class="sr-only">每页十条 · 生成记录和上游诊断共用存储空间</span>
         <p id="resultsError" class="inline-error panel-body" role="alert" hidden></p>
       <div class="between section-head archive-head">
         <div class="label">
@@ -997,7 +1028,7 @@
     function statusLabel(row) {
       if (row.manualStop) return '已停止';
       if (row.complete) return '完成';
-      if (row.partialReplayable) return '部分正文';
+      if (row.partialReplayable) return '部分内容';
       const key = String(row.status || '').toLowerCase();
       if (row.httpStatus === 499 || key === 'interrupted' || key === 'disconnected') return '已断开';
       if (key === 'truncated' || key === 'partial') return '已截断';
@@ -1034,7 +1065,7 @@
         clock.textContent = cooldownTime(until - now);
       }
     }
-    function cooldownNotice(id, entry, busy) {
+    function cooldownNotice(id, entry, busy, multiple) {
       const box = node('div', 'account-notice');
       const name = entry.model || '全部模型';
       const deadline = new Date(entry.until).toLocaleString('zh-CN', { hour12: false });
@@ -1046,25 +1077,53 @@
       clear.title = '仅清除本机等待时间，Google 额度不变，不会自动重试。';
       clear.setAttribute('aria-label', '清除' + name + '的本地冷却');
       clear.addEventListener('click', () => clearCooldown(id, entry));
-      const actions = node('div', 'notice-actions'); actions.append(clock, clear);
+      const actions = node('div', 'notice-actions'); actions.append(clock);
+      if (multiple) actions.append(clear);
       box.append(node('strong', '', name), node('div', '', entry.reason || '请求暂时受限'), actions);
       return box;
     }
-    async function clearCooldown(id, entry) {
-      if (accountActionBusy(id) || entry.until <= Date.now()) return;
-      accountUi.clearing.add(id); renderAccounts(accountUi.accounts);
+    function clearCooldown(id, entry) {
+      return clearAccountCooldowns(id, [entry]);
+    }
+    // Use the same compare-and-clear API as the individual buttons. Never expand
+    // this snapshot while clearing: another model or a later deadline must survive.
+    async function clearAccountCooldowns(id, snapshot) {
+      if (accountActionBusy(id)) return;
+      const current = () => accountUi.accounts.find((a) => a.id === id)?.cooldowns || [];
+      const now = Date.now();
+      const entries = snapshot.filter((c) => c.until > now).map(({ model, until }) => ({ model, until }));
+      if (!entries.length) return;
+      accountUi.clearing.add(id); accountUi.revision++; renderAccounts(accountUi.accounts);
+      let cleared = 0;
       try {
-        await api('/__ggw/accounts/' + encodeURIComponent(id) + '/clear-cooldown', {
-          method: 'POST', body: { model: entry.model, until: entry.until }
-        });
-        accountUi.accounts = accountUi.accounts.map((a) => a.id !== id ? a : { ...a,
-          cooldowns: a.cooldowns.filter((c) => c.model !== entry.model || c.until !== entry.until) });
-        showMessage('已清除本地冷却。Google 额度不变，请按需重试。', 'success');
-      } catch (error) { showMessage(error.message, 'error'); }
-      finally {
+        for (const entry of entries) {
+          if (entry.until <= Date.now()) continue;
+          const matches = (c) => c.model === entry.model && c.until === entry.until;
+          if (!current().some(matches)) throw Error('冷却已变化，请核对后再操作。');
+          await api('/__ggw/accounts/' + encodeURIComponent(id) + '/clear-cooldown', {
+            method: 'POST', body: entry
+          });
+          cleared++;
+          accountUi.accounts = accountUi.accounts.map((a) => a.id !== id ? a : { ...a,
+            cooldowns: (a.cooldowns || []).filter((c) => !matches(c)) });
+        }
+        showMessage(cleared ? '已清除 ' + cleared + ' 项本地冷却。Google 额度不变，不会自动重试。' : '冷却已到期。', 'success');
+      } catch (error) {
+        showMessage((cleared ? '已清除 ' + cleared + ' 项，其余已暂停。' : '') + error.message, 'error');
+      } finally {
         accountUi.clearing.delete(id); accountUi.revision++; state.accountFingerprint = null;
         renderAccounts(accountUi.accounts); await refreshStatus();
       }
+    }
+    function accountResetButton(account, cooldowns, busy) {
+      const count = cooldowns.length;
+      const reset = node('button', 'small account-reset', accountUi.clearing.has(account.id) ? '重置中…' : '重置冷却');
+      reset.type = 'button';
+      reset.disabled = busy || !count;
+      reset.title = !count ? '此账号暂无本地冷却' : '清除该账号的 ' + count + ' 项本地冷却。Google 额度不变，不会自动重试。';
+      reset.setAttribute('aria-label', (account.label || '此账号') + '，' + reset.title);
+      reset.addEventListener('click', () => clearAccountCooldowns(account.id, cooldowns));
+      return reset;
     }
     function accountEmailIcon(visible) {
       const namespace = 'http://www.w3.org/2000/svg';
@@ -1116,6 +1175,7 @@
         const failure = account.enabled && !account.editing && (account.loginRequired || account.expired === true || (account.expired === false && !account.available));
         const label = node('span', status === '可用' ? 'pill status-ready' : status === '认证待核对' ? 'pill warning' : status.endsWith('冷却中') ? 'pill status-cooling' : failure ? 'pill failed' : 'pill', status);
         const busy = accountActionBusy(account.id); const actions = node('div', 'account-actions');
+        top.append(accountResetButton(account, cooldowns, busy));
         const refresh = node('button', 'small quiet', state.refreshing.has(account.id) ? '刷新中…' : account.verificationRequired ? '已验证，刷新' : '刷新账号'); refresh.type = 'button'; refresh.disabled = busy;
         const toggle = node('button', 'small quiet', accountUi.changing.has(account.id) ? '保存中…' : (account.enabled ? '停用' : '启用'));
         toggle.type = 'button'; toggle.dataset.toggleAccountId = account.id; toggle.setAttribute('aria-disabled', String(busy));
@@ -1141,7 +1201,7 @@
           const reason = { missing: '缺少轮换资料', expired: '轮换资料已过期', scope: '轮换资料的适用范围不符' }[account.rotationReadiness];
           if (reason) item.append(node('div', 'account-check', '自动轮换已跳过 · ' + reason));
         }
-        for (const entry of cooldowns) item.append(cooldownNotice(account.id, entry, busy));
+        for (const entry of cooldowns) item.append(cooldownNotice(account.id, entry, busy, cooldowns.length > 1));
         if (account.id === focusedEmailId) eye.focus({ preventScroll: true });
         if (account.id === focusedToggleId) toggle.focus({ preventScroll: true });
       }
@@ -1529,7 +1589,7 @@
       const detail = node('div'); detail.id = 'readerDetail'; detail.hidden = true;
       const warning = node('div', 'result-warning'); warning.id = 'resultWarning'; warning.hidden = true;
       const tabs = node('div', 'tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '查看消息内容');
-      for (const view of replayKinds) {
+      for (const view of ['text', 'thought', 'tools']) {
         const tab = node('button', 'tab', viewNames[view]); tab.id = 'tab-' + view; tab.type = 'button'; tab.dataset.view = view;
         tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', 'resultContent'); bindViewTab(tab); tabs.append(tab);
       }
@@ -1578,7 +1638,7 @@
     }
     function bindViewTab(tab) {
       tab.addEventListener('click', () => setView(tab.dataset.view));
-      tab.addEventListener('keydown', (event) => { const tabs = [...document.querySelectorAll('[data-view]')]; const index = tabs.indexOf(tab); let next; if (event.key === 'ArrowRight') next = (index + 1) % tabs.length; else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = tabs.length - 1; else return; event.preventDefault(); setView(tabs[next].dataset.view); tabs[next].focus(); });
+      tab.addEventListener('keydown', (event) => { const tabs = [...document.querySelectorAll('[data-view]')].filter((item) => !item.hidden); const index = tabs.indexOf(tab); let next; if (event.key === 'ArrowRight') next = (index + 1) % tabs.length; else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = tabs.length - 1; else return; event.preventDefault(); setView(tabs[next].dataset.view); tabs[next].focus(); });
     }
     function numberAtLeastZero(value) { return Number.isFinite(value) && value >= 0 ? value : null; }
     function durationLabel(ms) { return (ms / 1000).toFixed(1) + ' 秒'; }
@@ -1620,7 +1680,7 @@
     function thinkingLabel(row, archived) {
       const chars = row.thoughtChars > 0 ? count(row.thoughtChars) + ' 字' : '';
       const tokens = row.thoughtTokens > 0 ? count(row.thoughtTokens) + ' Token' : '';
-      if (!chars && !tokens) return '';
+      if (!chars && !tokens) return !archived && row.phase === 'generating' ? '暂未收到原生思考' : '';
       return '原生思考 ' + [chars, tokens].filter(Boolean).join(' / ') + (archived && !chars ? '（未收到文本）' : '');
     }
     // These are recorded outcomes, not a guess based on elapsed time. A late
@@ -1947,9 +2007,14 @@
         if (state.recordsVersion != null && result.version !== state.recordsVersion) state.balanceChanged?.();
         state.recordsVersion = typeof result.version === 'string' ? result.version : null;
         const used = Math.max(0, Number(result.storageBytes) || 0);
+        const limit = Number.isSafeInteger(result.maxStorageBytes) && result.maxStorageBytes > 0
+          ? result.maxStorageBytes : 200_000_000;
+        const limitLabel = (limit / 1_000_000) + ' MB';
+        $('archiveBudget').max = limit;
+        $('storageLimit').textContent = limitLabel;
         const storage = (used / 1_000_000).toFixed(1);
         const pending = result.cleared ? result.cleared + ' 条等待删除' : '';
-        $('resultsSummary').textContent = result.total + ' 条记录 · ' + storage + ' / 100 MB' + (pending ? ' · ' + pending : '');
+        $('resultsSummary').textContent = result.total + ' 条记录 · ' + storage + ' / ' + limitLabel + (pending ? ' · ' + pending : '');
         renderRecordFilter(result);
         $('archiveBudget').value = used; $('storageSize').textContent = storage + ' MB';
         $('storagePending').textContent = pending; $('storagePending').hidden = !pending;
@@ -1969,7 +2034,7 @@
     async function clearResults() {
       if (state.clearBusy || state.listBusy) return;
       const scope = recordFilter.applied.size ? '当前已筛选。清空会影响所有模型的生成记录和上游诊断，确定清空？' : '清空生成记录和上游诊断列表？';
-      if (!window.confirm(scope + '记录将在 24 小时后自动删除，100 MB 上限可能使最旧记录提前删除。')) return;
+      if (!window.confirm(scope + '记录将在 24 小时后自动删除，达到容量上限时可能提前删除最旧的记录。')) return;
       cancelAutomaticResults(); state.clearBusy = true; recordControls(); cancelDiagnostics();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
@@ -2002,7 +2067,7 @@
       return replayUI.finals.get(id);
     }
     function canReplay(row) {
-      return !!(row && (row.complete && row.replayable || !row.complete && row.partialReplayable && row.httpStatus === 503));
+      return !!(row && (row.complete && row.replayable || !row.complete && row.partialReplayable));
     }
     function paintReplayButtons() {
       for (const row of state.rows.slice(0, 10)) {
@@ -2015,7 +2080,7 @@
         button.textContent = label; button.dataset.phase = phase;
         button.disabled = !canReplay(row) || Boolean(phase);
         button.title = phase ? (phase === 'completed' ? '本机网关已发送回放响应' : label) : button.disabled ? '记录不完整或不可回放' :
-          row.partialReplayable ? '只回放已收到的正文，结尾可能缺失' : '回放整条记录';
+          row.partialReplayable ? '回放已收到的正文和原生思考，结尾可能缺失' : '回放整条记录';
         button.setAttribute('aria-label', (phase || row.partialReplayable ? label : '完整回放') + ' ' + displayModel(row.model, '此记录'));
       }
     }
@@ -2027,7 +2092,7 @@
       $('armedReplayModel').textContent = waiting ? '等待 ' + displayModel(replay.model) + ' 的下一次请求 · ' + (kinds || '完整回放') : '';
       $('armedModel').textContent = waiting ? displayModel(replay.model) : '';
       $('armedModel').title = $('armedReplayModel').textContent;
-      $('armedSelection').textContent = waiting && replay.partialText ? '部分回放 · 仅正文' : waiting && kinds ? '选段 · ' + kinds : '';
+      $('armedSelection').textContent = waiting && replay.partialText ? '部分回放 · ' + (kinds || '已收到的内容') : waiting && kinds ? '选段 · ' + kinds : '';
       if (waiting) $('liveBody').scrollTop = 0;
       const entries = [...replayUI.active.values(), ...replayUI.finals.values()].filter((item) => item.phase !== 'waiting');
       const panel = $('replayActivity');
@@ -2118,10 +2183,10 @@
     }
     async function armReplay(id, model, button, kinds, partialText = false) {
       if (state.replayBusy) return;
-      if (partialText && !window.confirm('该请求以 HTTP 503 结束，正文可能缺少结尾。下一次 ' + displayModel(model) +
-          ' 请求将只收到已保存的正文，不含思考和工具调用。确定部分回放吗？')) return;
+      if (partialText && !window.confirm('该请求未完整结束。下一次 ' + displayModel(model) +
+          ' 请求将回放已保存的所选内容，不执行工具。确定部分回放吗？')) return;
       state.replayBusy = true; state.replayRevision++; button.disabled = true;
-      const body = partialText ? { resultId: id, partialText: true, kinds: ['text'] } : kinds ? { resultId: id, kinds } : { resultId: id };
+      const body = partialText ? { resultId: id, partialText: true, ...(kinds ? { kinds } : {}) } : kinds ? { resultId: id, kinds } : { resultId: id };
       try {
         const reply = await api('/__ggw/replay/arm', { method: 'POST', body });
         renderReplayStatus(reply, true);
@@ -2136,6 +2201,9 @@
         const detail = await api('/__ggw/results/' + encodeURIComponent(id)); if (sequence !== state.detailSequence) return;
         if (String(detail.id) !== id || !detail.views || !Object.prototype.hasOwnProperty.call(detail, 'native')) throw new Error('记录内容不完整，请刷新列表后重试。');
         state.detail = detail;
+        const nativeChars = detail.views.thought?.length || 0;
+        const nativeTokens = detail.thoughtTokens ?? detail.native?.usageMetadata?.thoughtsTokenCount;
+        $('tab-thought').textContent = '原生思考 · ' + (nativeChars ? count(nativeChars) + ' 字' : nativeTokens > 0 ? '仅计数' : '未收到');
         renderResultNotice(detail);
         const replayable = canReplay(detail);
         let firstAvailable;
@@ -2144,15 +2212,25 @@
           const available = kind === 'tools' ? Array.isArray(value) && value.length > 0 : typeof value === 'string' && value.length > 0;
           if (available && !firstAvailable) firstAvailable = kind;
           const input = $('replay-' + kind);
-          input.disabled = !replayable || !available || (detail.partialReplayable === true && kind !== 'text');
+          input.disabled = !replayable || !available || (detail.partialReplayable === true && kind === 'tools');
           input.checked = !input.disabled;
         }
         updateReplayButton();
-        $('replayHint').textContent = detail.partialReplayable ? '部分回放仅含正文，下一次同模型请求会收到这段内容。' :
+        $('replayHint').textContent = detail.partialReplayable ? '部分回放会按原顺序返回勾选的正文和原生思考，内容可能未写完。' :
           replayable ? '下一次同模型请求会按原顺序收到勾选内容。' : '这条记录仅供查看、复制或保存。';
         $('readerDetail').hidden = false; setView(firstAvailable || 'text');
       } catch (error) { if (sequence === state.detailSequence) errorAt('detailError', error.message); }
       finally { if (sequence === state.detailSequence) $('readerLoading').hidden = true; }
+    }
+    // Presentation only. Archive, replay and native usage all retain the original parts.
+    function nativeThoughtNotice(detail) {
+      const tokens = detail?.thoughtTokens ?? detail?.native?.usageMetadata?.thoughtsTokenCount;
+      if (Number.isSafeInteger(tokens) && tokens > 0)
+        return '上游报告了 ' + count(tokens) + ' 个思考 Token，但没有返回可显示的原生思考文本。';
+      if (!detail?.complete) return '请求未完整结束，已接收的内容中没有原生思考文本。';
+      const effort = effortLabel(detail);
+      const prefix = effort && !['Unknown', 'Unsent', 'Pending'].includes(effort) ? '本次档位为 ' + effort + '。' : '';
+      return prefix + '上游没有返回原生思考文本，记录里也没有思考用量。';
     }
     function viewText() {
       if (!state.detail) return '';
@@ -2167,10 +2245,11 @@
         tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1;
       }
       const text = viewText(); const content = $('resultContent');
-      content.textContent = text || '此记录没有' + viewNames[view] + '。';
+      content.textContent = text || (view === 'thought' ? nativeThoughtNotice(state.detail) : '此记录没有' + viewNames[view] + '。');
       content.classList.toggle('json', view === 'tools');
       content.setAttribute('aria-labelledby', 'tab-' + view); content.scrollTop = 0;
-      $('viewSummary').textContent = viewNames[view] + ' · ' + count(text.length) + ' 字符';
+      $('viewSummary').textContent = view === 'thought' && !text ? '原生思考 · 未收到文本' :
+        viewNames[view] + ' · ' + count(text.length) + ' 字符';
       $('copyView').disabled = $('saveView').disabled = !text;
     }
     function outputView(action) {
@@ -2590,6 +2669,12 @@
           data.unknownTiers ? '未确认可用账号' : '当前套餐不适用';
         const missing = model.missing && model.included ? ' · 另有 ' + count(model.missing) + ' 个用量未知' : '';
         id.append(node('h3', '', model.model), node('span', 'subtle' + (model.missing ? ' balance-unknown' : ''), coverage + missing));
+        if (model.failedCalls) {
+          const detail = ['含失败或取消 ' + count(model.failedCalls) + ' 次'];
+          if (model.estimatedInputs) detail.push('估算输入 ' + count(model.estimatedInputs) + ' 次');
+          if (model.missingInputs) detail.push('输入未知 ' + count(model.missingInputs) + ' 次（只计次数）');
+          id.append(node('span', 'subtle balance-failed', detail.join(' · ')));
+        }
         row.append(id, balanceValue('剩余次数 / 日上限', model.remainingRequests, model.included ? model.maxRequests : null),
           balanceValue('剩余 Token / 日上限', model.remainingTokens, model.included ? model.maxTokens : null));
         return row;

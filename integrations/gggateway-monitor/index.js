@@ -29,7 +29,7 @@ function mount() {
     #chip:hover { border-color: #ffffff55; background: #202938; }
     #chip:active,#fold:active { cursor: grabbing; }
     #chip { background:#131c2bd4; box-shadow:0 3px 10px #05091420; }
-    #strips { position:absolute; display:grid; gap:5px; width:min(242px,calc(100vw - 16px));
+    #strips { position:absolute; display:grid; grid-template-columns:minmax(0,1fr); gap:5px; width:min(302px,calc(100vw - 16px));
         overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; border-radius:12px; }
     .stripLine { display:flex; min-width:0; align-items:center; gap:6px; background:#182233a8; border:1px solid #ffffff1c; border-radius:12px; padding-right:6px;
         transition:background .15s ease,border-color .15s ease; }
@@ -46,10 +46,21 @@ function mount() {
     .strip .dot { grid-area:1/1; box-shadow:0 0 0 3px color-mix(in srgb,var(--tone) 12%,transparent); }
     .strip strong { grid-area:1/2; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
     .control { white-space:normal; overflow-wrap:anywhere; color:#cbd7ed; }
-    .strip span { grid-area:2/1/3/3; color:var(--tone); font-size:11.5px; }
+    .stripStats { grid-area:2/1/3/4; min-width:0; display:grid; align-items:baseline; gap:5px;
+        grid-template-columns:max-content minmax(0,1fr) max-content; color:var(--tone); font-size:11.5px; }
     .strip time { grid-area:1/3; color:#e0e7f3; text-align:right; font-size:11px; }
-    .strip small { grid-area:2/2/3/4; justify-self:end; max-width:calc(100% - 55px); overflow:hidden; text-overflow:ellipsis; font-size:11px; color:#c9d5e4; }
-    @media(max-width:232px) { .strip small { display:none; } }
+    .stripStats small { text-align:center; color:#c9d5e4; font-size:11px; overflow:hidden; text-overflow:ellipsis; }
+    .stripStats b { color:#e0e7f3; font-size:11px; font-weight:500; text-align:right; }
+    .tokenLine { display:flex; flex-wrap:wrap; justify-content:space-between; gap:1px 6px; font-size:11.5px;
+        color:var(--dim); margin-top:3px; }
+    .tokenLine span { white-space:nowrap; }
+    .tokenLine span:first-child { color:#cbd7ed; }
+    .tokenLine:empty { display:none; }
+    @media(max-width:309px) {
+        .stripStats { grid-template-columns:auto 1fr; row-gap:0; }
+        .stripStats small { text-align:right; }
+        .stripStats b { grid-column:1/-1; }
+    }
     #chip { max-width:calc(100vw - 16px); }
     #summary { overflow:hidden; text-overflow:ellipsis; }
     #chip strong { font-weight: 700; font-size: 12px; letter-spacing: .4px; }
@@ -260,17 +271,17 @@ function mount() {
     const phase = row => row?.phase === 'continuing' ? '等待第' + row.round + '轮' : liveMetrics(row).stalled ? '等待更新' :
         ({waiting:'等待首字',thinking:'思考中',generating:'生成中',saving:'保存中',stopping:'停止中'}[row?.phase] || '请求中');
     const meters = [];
-    function refreshMeter({row, badge, rate, gap, item, strip}) {
+    function refreshMeter({row, badge, rate, gap, item, strip, amount}) {
         const metrics = liveMetrics(row);
         const pause = row.phase === 'continuing' || metrics.stalled;
         const status = phase(row);
         const speedText = metrics.rate === null ? '' : Number(metrics.rate.toFixed(1)) + ' t/s';
         if (strip) {
-            const next = !pause && row.phase === 'thinking' && thoughtCount(row) ? thoughtCount(row) : speedText;
-            if (rate.textContent !== next) rate.textContent = next;
-            rate.hidden = !next;
+            const next = row.phase === 'thinking' && thoughtCount(row) ? '已思考 ' + thoughtCount(row) : generated(row);
+            if (rate.textContent !== speedText) rate.textContent = speedText;
+            if (amount.textContent !== next) amount.textContent = next;
             item.dataset.phase = pause ? 'waiting' : row.phase;
-            item.title = [modelTitle(row),status,thoughtCount(row),metrics.note, speedText && '平均 ' + speedText,
+            item.title = [modelTitle(row),status,next,metrics.note, speedText && '平均 ' + speedText,
                 Number.isFinite(row.firstOutputMs) && '首字 ' + (row.firstOutputMs/1000).toFixed(1) + ' 秒','点击展开'].filter(Boolean).join(' · ');
         } else {
             item.dataset.tone = pause ? 'paused' : activeTone(row);
@@ -281,6 +292,31 @@ function mount() {
         if (badge.textContent !== status) badge.textContent = status;
     }
     const thoughtCount = row => row?.thoughtTokens > 0 ? row.thoughtTokens.toLocaleString('zh-CN') + ' Token' : '';
+    const known = n => Number.isSafeInteger(n) && n >= 0;
+    const tokenText = n => n.toLocaleString('zh-CN') + ' Token';
+    // Match the gateway's speed numerator. The live count already includes thought tokens.
+    function generated(row) {
+        const count = known(row.generatedTokens) ? row.generatedTokens :
+            known(row.outputTokens) ? row.outputTokens + (row.thoughtTokens || 0) : null;
+        return known(count) ? '已生成 ' + tokenText(count) : '';
+    }
+    function tokenLine(row, running) {
+        const line = create('div','tokenLine');
+        const made = generated(row);
+        if (made) {
+            const el = create('span','',made);
+            el.title = '生成量含输出和原生思考' + (thoughtCount(row) ? '，其中思考 ' + thoughtCount(row) : '');
+            line.append(el);
+        }
+        if (running && thoughtCount(row) && (!made || row.generatedTokens !== row.thoughtTokens))
+            line.append(create('span','',(made ? '其中思考 ' : '已思考 ') + thoughtCount(row)));
+        if (!running && known(row.totalTokens)) {
+            const el = create('span','','总计 ' + tokenText(row.totalTokens));
+            el.title = '上游报告的本次总用量，包含输入和生成';
+            line.append(el);
+        }
+        return line;
+    }
     const activeTone = row => row?.phase === 'thinking' ? 'thinking' : 'active';
     function effortLabel(row) {
         const value = row?.thinkingControl;
@@ -312,7 +348,7 @@ function mount() {
     async function replayAction(action, key, row) {
         if (actionBusy || failure || !key) return;
         if (action === 'partial' && !window.confirm(modelLabel(model(row),row) +
-            ' 的生成以 503 结束，正文可能缺少结尾。下一次同模型请求只回放已保存的正文，确定继续吗？')) return;
+            ' 的生成未完整结束。下一次同模型请求会回放已收到的正文和原生思考，可能只有思考，不执行工具。确定继续吗？')) return;
         actionBusy = true; actionMessage = '';
         stop(); render();
         const abort = new AbortController(), timeout = setTimeout(() => abort.abort(), 12000);
@@ -407,7 +443,7 @@ function mount() {
             }
             item.append(top,bottom);
         }
-        if (running && thoughtCount(row)) item.append(create('div','sub','已用思考 ' + thoughtCount(row)));
+        item.append(tokenLine(row,running));
         return item;
     }
     function renderStrips(running) {
@@ -424,23 +460,26 @@ function mount() {
                 line = create('div','stripLine');
                 const item = create('button','strip');
                 item.type = 'button';
-                item.append(create('i','dot'),create('strong',''),create('span',''),create('small',''),create('time',''));
+                const stats = create('div','stripStats');
+                stats.append(create('span',''),create('small',''),create('b',''));
+                item.append(create('i','dot'),create('strong',''),stats,create('time',''));
                 line.append(item);
                 strips.append(line);
             }
             updateStop(line,row);
             const item = line.firstElementChild;
-            const [,name,state,rate,clock] = item.children;
+            const [,name,stats,clock] = item.children;
+            const [state,rate,amount] = stats.children;
             item.dataset.phase = row?.phase || 'pending';
             const full = row ? model(row) : '请求 ' + (i+1);
             const short = full.replace(/^(假流式-)?gemini-(?:4-)?/i, (_,fake) => fake ? '假流式 · ' : '')
                 .replace(/(^|· )([a-z])/, (_,prefix,c) => prefix+c.toUpperCase());
             name.textContent = modelLabel(short,row);
             if (row) {
-                const meter = {row,badge:state,rate,item,strip:true};
+                const meter = {row,badge:state,rate,amount,item,strip:true};
                 meters.push(meter); refreshMeter(meter);
             } else {
-                state.textContent = '请求中'; rate.hidden = true; item.title = full;
+                state.textContent = '请求中'; rate.textContent = amount.textContent = ''; item.title = full;
             }
             clock.hidden = !Number.isFinite(row?.startedAt);
             if (clock.hidden) { delete clock.dataset.start; clock.textContent = ''; }

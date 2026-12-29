@@ -109,13 +109,15 @@ test('collapsed row shows duration below rate and keeps total tokens in the expa
   assert.equal(JSON.stringify(f.calls.at(-1).options.body), '{"resultId":"1","kinds":["thought"]}');
   assert.equal(f.context.thinkingLabel({ thoughtChars: 4, thoughtTokens: 7 }, true), '原生思考 4 字 / 7 Token');
   assert.equal(f.context.thinkingLabel({ thoughtChars: 0 }, true), '');
+  assert.equal(f.context.thinkingLabel({ phase: 'generating' }, false), '暂未收到原生思考');
+  assert.equal(f.context.thinkingLabel({ phase: 'waiting' }, false), '');
   f.state.rows = [{ ...row(2), complete: false, replayable: false }]; f.context.renderRows();
   assert.equal(text(f.$('recordList')), 'synthetic-model — Token/s 耗时 — 失败 未记录 回放');
   assert.equal(f.$('record-replay-2').disabled, true);
   await f.$('record-replay-2').handlers.click();
   assert.equal(f.calls.length, 3);
 });
-test('partial 503 prompts explicitly and can only arm saved text', async () => {
+test('interrupted generation asks before replaying saved text and thought but never tools', async () => {
   const f = fixture();
   const saved = { ...row(9), complete:false, replayable:false, partialReplayable:true, httpStatus:503, status:'ERROR' };
   f.state.rows = [saved]; f.context.renderRows();
@@ -123,17 +125,20 @@ test('partial 503 prompts explicitly and can only arm saved text', async () => {
   assert.equal(button.textContent,'部分回放'); assert.equal(button.disabled,false);
   f.context.window.confirm = () => false;
   await button.handlers.click(); assert.equal(f.calls.length,0);
-  f.context.window.confirm = () => true;
-  f.reply((path) => path.endsWith('/arm') ? {state:'armed',model:saved.model,partialText:true,kinds:['text']} :
+  f.context.window.confirm = prompt => {
+    assert.match(prompt,/未完整结束/); assert.match(prompt,/不执行工具/); return true;
+  };
+  f.reply((path) => path.endsWith('/arm') ? {state:'armed',model:saved.model,partialText:true,kinds:['text','thought']} :
     {...saved,native:{},views:{text:'fragment',thought:'private',tools:[{}]}});
   await button.handlers.click();
-  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1).options.body)),{resultId:'9',partialText:true,kinds:['text']});
+  assert.deepEqual(JSON.parse(JSON.stringify(f.calls.at(-1).options.body)),{resultId:'9',partialText:true});
   assert.match(text(f.$('armedSelection')), /部分回放/);
   await f.context.loadDetail('9');
   assert.equal(f.$('replay-text').checked,true);
-  assert.equal(f.$('replay-thought').disabled,true);
+  assert.equal(f.$('replay-thought').disabled,false);
+  assert.equal(f.$('replay-thought').checked,true);
   assert.equal(f.$('replay-tools').disabled,true);
-  assert.match(text(f.$('replayHint')), /仅含正文/);
+  assert.match(text(f.$('replayHint')), /正文和原生思考/);
 });
 test('cumulative average includes first batch and keeps waiting time across rounds', () => {
   const f = fixture();
@@ -367,7 +372,7 @@ test('message tabs match replay options while both archives can be inspected and
   const full = { record: detail, rawRounds: [] };
   f.reply((path) => path.endsWith('/export') ? full : detail);
   await f.context.loadDetail('1');
-  assert.deepEqual(f.document.querySelectorAll('[data-view]').map((tab) => tab.dataset.view), ['text', 'thought', 'tools']);
+  assert.deepEqual(f.document.querySelectorAll('[data-view]').filter(tab => !tab.hidden).map((tab) => tab.dataset.view), ['text', 'thought', 'tools']);
   assert.equal(f.state.view, 'thought');
   f.$('tab-tools').handlers.click();
   assert.equal(f.$('copyView').disabled, true); assert.equal(f.$('replay-tools').disabled, true);
@@ -481,8 +486,20 @@ test('rapid changes ignore stale requests and a failed filter keeps the last wor
 test('pagination requests only the selected page and applies server metadata', async () => {
   const f = fixture(); f.reply(() => ({ records: [row(12)], page: 2, totalPages: 3, total: 21, storageBytes: 40_000_000, cleared: 2 }));
   await f.context.refreshResults(2); assert.equal(f.calls[0].path, '/__ggw/results?page=2');
-  assert.equal(f.state.page, 2); assert.equal(f.state.rows.length, 1); assert.match(f.$('resultsSummary').textContent, /40.0 \/ 100 MB/);
+  assert.equal(f.state.page, 2); assert.equal(f.state.rows.length, 1); assert.match(f.$('resultsSummary').textContent, /40.0 \/ 200 MB/);
+  assert.equal(f.$('archiveBudget').max, 200_000_000);
+  assert.equal(f.$('storageLimit').textContent, '200 MB');
   assert.equal(f.$('previousResults').disabled, false); assert.equal(f.$('nextResults').disabled, false);
+});
+
+test('record storage meter and text follow the shared budget reported by the service', async () => {
+  const f = fixture();
+  f.reply(() => ({ records: [row(1)], page: 1, totalPages: 1, total: 1, storageBytes: 30_000_000, maxStorageBytes: 120_000_000 }));
+  await f.context.refreshResults();
+  assert.equal(f.$('archiveBudget').max, 120_000_000);
+  assert.equal(f.$('archiveBudget').value, 30_000_000);
+  assert.equal(f.$('storageLimit').textContent, '120 MB');
+  assert.match(f.$('resultsSummary').textContent, /30\.0 \/ 120 MB/);
 });
 test('new archive versions refresh the visible page without replacing an open reader', async () => {
   const f = fixture();
@@ -760,4 +777,50 @@ test('one reason per final outcome, including resets, local stops and previous e
   const manual=info({httpStatus:499,warning:'用户已停止上游生成。',upstreamResponses:[{httpStatus:503,googleError:{message:'prior error'}}]});
   assert.equal(manual.original,'用户已停止上游生成。'); assert.equal(manual.reason,'');
   assert.doesNotMatch(manual.title,/Google|503/);
+});
+
+test('Decisions limits are identified as per-project references, outside usable balances', () => {
+  const section = html.split('class="decision-ref"')[1].split('</section>')[0];
+  assert.match(section, /2333\/v1beta\/decisions/); assert.match(section, /实际剩余额度未知/);
+  assert.match(section, /Gemini API Key/); assert.match(section, /确认项目是否启用计费/);
+  for (const model of ['gemini-decision-1','gemini-decision-2']) assert.ok(section.includes(model));
+  assert.equal(section.split('10,000').length,3); assert.equal(section.split('50,000').length,3);
+});
+
+test('native thought reader distinguishes counters, absent output and incomplete requests without using story text', async () => {
+  const f = fixture(); f.state.rows = [row(1), row(2), row(3), row(4)];
+  const records = [ {thoughtTokens: 107}, {thinkingControl:'LOW'}, {complete:false}, {native:{usageMetadata:{thoughtsTokenCount:45}}} ];
+  f.reply(path=>{const n=Number(path.split('/').at(-1)); return {...row(n),native:{},views:{text:'<think_nya>正文标签</think_nya>',thought:''},...records[n-1]};});
+  for(const [index, pattern] of [/107 个思考 Token/, /Low.*没有返回/, /请求未完整结束/, /45 个思考 Token/].entries()) {
+    await f.context.loadDetail(String(index+1)); f.$('tab-thought').handlers.click();
+    assert.match(f.$('resultContent').textContent,pattern);
+    assert.doesNotMatch(f.$('resultContent').textContent,/正文标签/);
+    assert.equal(f.context.viewText(),''); assert.equal(f.$('copyView').disabled,true); assert.equal(f.$('saveView').disabled,true);
+    assert.equal(f.$('replay-thought').disabled,true);
+    assert.doesNotMatch(f.$('resultContent').textContent,/预设思考|预设简报/);
+  }
+});
+test('story markup is kept intact for display, copying and replay without preset-specific tabs', async () => {
+  const f = fixture(); f.state.rows = [row(1),row(2),row(3)];
+  const examples = ['  <think_nya~>构思</think_nya~>\n剧情', '<tw_plan>简报</tw_plan>内容',
+    '<think_nya>示例 \x60</think_nya>\x60 结束</think_nya><game>正文</game>'];
+  f.reply(path => { const id = Number(path.split('/').at(-1)); return {...row(id),native:{},views:{text: examples[id-1], thought:'原生'}}; });
+  for (const [index, story] of examples.entries()) {
+    await f.context.loadDetail(String(index + 1));
+    assert.equal(f.context.viewText(), story);
+    assert.equal(f.$('resultContent').textContent, story);
+    assert.equal(f.$('tab-thought').textContent,'原生思考 · 2 字');
+    assert.equal(f.state.detail.views.text, story);
+    assert.deepEqual([...f.context.selectedReplayKinds()], ['text','thought']);
+    f.context.outputView('copy');
+    assert.equal(f.copied.at(-1), story);
+    f.$('tab-thought').handlers.click();
+    assert.equal(f.context.viewText(), '原生');
+  }
+});
+test('native thought view copies exactly the returned text even when visible text contains CatGod tags', async () => {
+  const f = fixture(); f.state.rows = [row(1)];
+  f.reply(()=>({...row(1),native:{},views:{text:'<think_nya>正文标签</think_nya>',thought:'上游返回文本'}}));
+  await f.context.loadDetail('1'); f.$('tab-thought').handlers.click(); f.context.outputView('copy');
+  assert.equal(f.$('resultContent').textContent,'上游返回文本'); assert.deepEqual(f.copied,['上游返回文本']);
 });

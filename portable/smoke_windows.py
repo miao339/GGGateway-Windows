@@ -107,7 +107,7 @@ def exercise_launchers(work, app):
             ensure(status["monitorPort"] is None and 'id="monitorPanel"' in page, "Unexpected monitor setup")
             results = json.loads(read("/__ggw/results?page=1"))
             ensure(results["total"] == 0 and results["pageSize"] == 10, "Unexpected initial history")
-            ensure(results["maxStorageBytes"] == 100_000_000, "Unexpected record limit")
+            ensure(results["maxStorageBytes"] == 200_000_000, "Unexpected record limit")
             ensure((app / "data").is_dir() and not (work / "data").exists(), "Data is not local to the extracted copy")
             try:
                 read("/v1/models")

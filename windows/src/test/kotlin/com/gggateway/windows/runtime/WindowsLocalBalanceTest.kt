@@ -67,7 +67,7 @@ class WindowsLocalBalanceTest {
         assertNull(row(value, "gemini-future")["maxTokens"])
     }
 
-    @Test fun onlyCountedLocalCallsSpendUsageAndAttemptsDoNotDoubleCount() {
+    @Test fun countCancellationsAndAvoidChargingTwice() {
         val attempt = QuotaAttempt(accountId = alpha, upstreamModel = model, countedCall = true, tokens = 200)
         val records = listOf(
             call().copy(quotaAttempts = listOf(attempt, attempt.copy(countedCall = false))),
@@ -76,8 +76,61 @@ class WindowsLocalBalanceTest {
         )
         val value = WindowsLocalBalance.estimate(now, mapOf(alpha to AccountTier.PRO), records)
         assertEquals(1L, value.number("active"))
-        assertEquals(48L, row(value).number("remainingRequests"))
+        assertEquals(47L, row(value).number("remainingRequests"))
         assertEquals(14_997_300L, row(value).number("remainingTokens"))
+    }
+
+    @Test fun failuresSpendOneCallAndActualOrEstimatedInputExceptForLogin() {
+        val pending = QuotaAttempt(accountId = alpha, upstreamModel = model)
+        val failed = call().copy(status = InvocationStatus.ERROR, httpStatus = 503,
+            totalTokens = null, quotaAttempts = listOf(pending))
+        val records = listOf(
+            failed, failed.copy(httpStatus = 429, quotaAttempts = listOf(pending.copy(hitTokenLimit = true))),
+            failed.copy(httpStatus = 502, inputTokens = 90, outputTokens = 7, thinkingTokens = 3),
+            failed.copy(httpStatus = 403, errorStatus = "authentication_error", error = "Permission denied"),
+            failed.copy(httpStatus = 400, quotaAttempts = emptyList(), events = listOf(InvocationEvent(0, WindowsFailedInput.EVENT, "300"))),
+            failed.copy(httpStatus = 499, status = InvocationStatus.CANCELLED),
+            failed.copy(httpStatus = 401, totalTokens = 700),
+            failed.copy(error = "登录已失效，请重新登录 Google 账号。"),
+            failed.copy(error = "Please sign in to continue"),
+            failed.copy(status = InvocationStatus.ACTIVE),
+        )
+        val stats = WindowsLocalBalance.estimate(now, mapOf(alpha to AccountTier.PRO), records) { 150L }
+        assertEquals(44L, row(stats).number("remainingRequests"))
+        assertEquals(15_000_000L - 4 * 150 - 100 - 300, row(stats).number("remainingTokens"))
+        assertEquals(6L, row(stats).number("failedCalls"))
+        assertEquals(5L, row(stats).number("estimatedInputs"))
+        assertEquals(0L, row(stats).number("missingInputs"))
+        assertEquals(1L, stats.number("active"))
+    }
+
+    @Test fun countedAndUnattributedFailuresAreNotChargedTwice() {
+        val paid = QuotaAttempt(accountId = alpha, upstreamModel = model, countedCall = true, tokens = 600)
+        val failed = call(tokens = 600).copy(status = InvocationStatus.ERROR, httpStatus = 503)
+        val rows = listOf(failed.copy(quotaAttempts = listOf(paid)),
+            failed.copy(totalTokens = null, quotaAttempts = listOf(paid.copy(tokens = 0L))),
+            failed.copy(totalTokens = null, accountId = null, model = "假流式-pg-$model-Medium",
+                upstreamModel = "", quotaAttempts = emptyList(), httpStatus = 404),
+            failed.copy(startedAt = now.minusSeconds(86_400).toEpochMilli()),
+            failed.copy(quotaAttempts = listOf(paid.copy(startedAt = now.plusSeconds(2).toEpochMilli()))))
+        val value = WindowsLocalBalance.estimate(now, mapOf(alpha to AccountTier.PRO), rows) {
+            if (it.accountId == null) null else 502L
+        }
+        assertEquals(47L, row(value).number("remainingRequests"))
+        assertEquals(15_000_000L - 600 - 502, row(value).number("remainingTokens"))
+        assertEquals(1L, row(value).number("estimatedInputs"))
+        assertEquals(1L, row(value).number("missingInputs"))
+        assertFalse(value.toString().contains(alpha))
+    }
+
+    @Test fun localTextEstimateIncludesToolsWithoutCountingRawImageData() {
+        fun estimate(text: String) = WindowsFailedInput.estimate(Json.parseToJsonElement(text).jsonObject)
+        assertNull(estimate("{}"))
+        val base = estimate("""{"messages":[{"role":"user","content":"你好"}]}""")!!
+        assertTrue(base > 0L)
+        assertEquals(base, estimate("""{"messages":[{"role":"user","content":[{"text":"你好"},{"image_url":"do-not-count"}]}]}"""))
+        assertTrue(estimate("""{"messages":[{"role":"user","content":"你好"}],"tools":[{"name":"abc"}]}""")!! > base)
+        assertTrue(estimate("""{"contents":[{"role":"user","parts":[{"text":"你好，明天见"}]}]}""")!! > base)
     }
 
     @Test fun missingTiersAndTokenCountersAreNotSoldAsKnownBalances() {

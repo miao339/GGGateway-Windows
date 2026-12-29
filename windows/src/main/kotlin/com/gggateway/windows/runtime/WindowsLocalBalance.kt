@@ -25,7 +25,7 @@ internal object WindowsLocalBalance {
         return if (today > now) today.minusSeconds(86_400) else today
     }
 
-    suspend fun snapshot(runtime: WindowsRuntime): JsonObject {
+    suspend fun snapshot(runtime: WindowsRuntime, store: WindowsResultStore): JsonObject {
         val now = Instant.now()
         val accounts = runtime.state.snapshot.accounts.filter { it.enabled && it.signedIn && !it.loginRequired }
         val catalog = runtime.upstream.catalog()
@@ -33,17 +33,51 @@ internal object WindowsLocalBalance {
             WindowsModelSelection.isAllowedId(it.model.name) || it.model.name == "gemini-3-flash-preview"
         }.associate { it.model.name to it.accountIds }
         val records = runtime.records.queryRange(start(now).toEpochMilli(), now.toEpochMilli() + 1)
-        return estimate(now, accounts.associate { it.id to it.tier }, records, runtime.state.snapshot.config.retainInvocations,
-            if (catalog.usesDefaults) null else available)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            estimate(now, accounts.associate { it.id to it.tier }, records, runtime.state.snapshot.config.retainInvocations,
+                if (catalog.usesDefaults) null else available) { WindowsFailedInput.historical(it, store) }
+        }
     }
 
     internal fun estimate(now: Instant, tiers: Map<String, AccountTier>, records: List<InvocationRecord>,
-        retained: Boolean = true, available: Map<String, Set<String>>? = null): JsonObject {
+        retained: Boolean = true, available: Map<String, Set<String>>? = null,
+        archivedInput: (InvocationRecord) -> Long? = { null }): JsonObject {
         val since = start(now).toEpochMilli()
         val endExclusive = now.toEpochMilli() + 1
-        val completed = records.filter { it.status != InvocationStatus.ACTIVE }
+        val completed = records.filter { it.status == InvocationStatus.SUCCESS }
         val usage = ModelQuotaStore.aggregateUsage(completed, since, endExclusive)
         val known = tiers.filterValues { it != AccountTier.UNKNOWN }
+        // Estimate failures independently so that 429s are local charges only, never cooldowns.
+        data class Charges(var calls: Long = 0, var tokens: Long = 0, var estimates: Int = 0, var unknown: Int = 0)
+        val failures = mutableMapOf<Pair<String, String>, Charges>()
+        for (r in records) {
+            if (!WindowsFailedInput.failure(r) || WindowsFailedInput.isLogin(r.httpStatus, r.error, r.errorStatus)) continue
+            val attempts = r.quotaAttempts.orEmpty()
+            val billed = attempts.filter { it.countedCall }
+            // Keep the original per-attempt units when present. Otherwise count the failed request once.
+            val items = billed.ifEmpty { listOf(attempts.lastOrNull()) }
+            for ((i, att) in items.withIndex()) {
+                if ((att?.startedAt ?: r.startedAt) !in since until endExclusive) continue
+                val raw = att?.upstreamModel.orEmpty().ifBlank { r.upstreamModel.ifBlank { r.model } }
+                val model = Catalog.canonicalUpstreamModel(raw.trim().lowercase().removePrefix("models/").removePrefix("假流式-"))
+                if (model.isEmpty()) continue
+                val id = att?.accountId?.takeIf { it.isNotBlank() } ?: r.accountId.orEmpty()
+                val extra = failures.getOrPut(id to model) { Charges() }
+                extra.calls++
+                val reported = when {
+                    items.size == 1 -> maxOf(att?.tokens ?: 0L, r.effectiveQuotaTokens)
+                    else -> att?.tokens ?: 0L
+                }
+                if (reported > 0L) {
+                    extra.tokens += reported
+                } else if (i == items.lastIndex && WindowsFailedInput.needsEstimate(r)) {
+                    val input = r.events.lastOrNull { it.title == WindowsFailedInput.EVENT }?.detail?.toLongOrNull()
+                        ?: archivedInput(r)
+                    if (input != null && input > 0) { extra.tokens += input; extra.estimates++ }
+                    else extra.unknown++
+                } else extra.unknown++
+            }
+        }
         // A missing counter is not a known zero. Exclude that pool rather than inflate its balance.
         val uncertain = mutableSetOf<Pair<String, String>>()
         for (record in completed) {
@@ -67,6 +101,11 @@ internal object WindowsLocalBalance {
                 for (model in names) {
                     var included = 0; var missing = 0
                     var requests = 0L; var tokens = 0L; var requestCap = 0L; var tokenCap = 0L
+                    var failedCalls = 0L; var estimates = 0; var unknown = 0
+                    fun include(extra: Charges?) {
+                        if (extra == null) return
+                        failedCalls += extra.calls; estimates += extra.estimates; unknown += extra.unknown
+                    }
                     for ((id, tier) in known) {
                         if (available != null && id !in available.getValue(model)) continue
                         val cap = when {
@@ -81,14 +120,28 @@ internal object WindowsLocalBalance {
                         included++
                         requestCap += cap.maxRequests; tokenCap += cap.maxTokens
                         val used = usage[id]?.get(model)
-                        val leftCalls = cap.maxRequests - (used?.calls ?: 0)
-                        val leftTokens = cap.maxTokens - (used?.tokens ?: 0L)
+                        val extra = failures[id to model]
+                        include(extra)
+                        val leftCalls = cap.maxRequests - (used?.calls ?: 0) - (extra?.calls ?: 0L)
+                        val leftTokens = cap.maxTokens - (used?.tokens ?: 0L) - (extra?.tokens ?: 0L)
                         // Compute per account first. Unspent tokens cannot refill a different account's exhausted calls.
                         if (leftCalls > 0 && leftTokens > 0L) {
                             requests += leftCalls; tokens += leftTokens
                         }
                     }
+                    // Requests rejected before account selection belong to the model pool only.
+                    failures["" to model]?.let { extra ->
+                        include(extra)
+                        requests = (requests - extra.calls).coerceAtLeast(0L)
+                        tokens = (tokens - extra.tokens).coerceAtLeast(0L)
+                        if (requests == 0L || tokens == 0L) { requests = 0; tokens = 0 }
+                    }
                     add(buildJsonObject {
+                        if (failedCalls > 0) {
+                            put("failedCalls", failedCalls)
+                            put("estimatedInputs", estimates)
+                            put("missingInputs", unknown)
+                        }
                         put("model", model); put("included", included); put("missing", missing)
                         if (included > 0) {
                             put("remainingRequests", requests); put("remainingTokens", tokens)

@@ -248,6 +248,49 @@ class WindowsArmedReplayTest {
         assertFalse(Files.exists(fixture.root.resolve("signer-state")))
     }
 
+    @Test fun inStreamFailureReplaysAllVerifiedTextIncludingThoughtsWithoutEof(): Unit = http { fixture ->
+        val error = GoogleNativeErrorDetails(200, "UNAVAILABLE", "busy", 503)
+        suspend fun save(text: String, cause: GoogleNativeErrorDetails?): String {
+            val rec = record()
+            val writer = fixture.store.begin(rec.id, rec.protocol, rec.request, ModelSpec(rec.model, rec.upstreamModel))
+            writer.response("test", rec.model, 1, 200)
+            val bytes = """[["saved"],[14,"busy"]]""".toByteArray()
+            writer.wrap(ByteArrayInputStream(bytes)).use { assertEquals(bytes.size, it.read(ByteArray(bytes.size))) }
+            val chunk = GenerationChunk(parts = listOf(
+                buildJsonObject { put("text", "private thought"); put("thought", true) },
+                buildJsonObject { put("text", text) }
+            ))
+            writer.chunk(chunk); writer.delivered(chunk)
+            if (cause != null) writer.googleError(cause)
+            writer.finish(InvocationStatus.ERROR, 503, "busy")
+            return rec.id
+        }
+        val id = save("visible fragment", error)
+        val rec = fixture.store.read(id)
+        assertFalse(rec.rawArchives.single().eof)
+        assertTrue(rec.hasPartialText())
+        val onlyThought = save("", error)
+        assertTrue(fixture.store.read(onlyThought).hasPartialText())
+        assertTrue(fixture.store.read(save("stream reset", null)).hasPartialText())
+        assertFalse(rec.copy(status = "ARCHIVE_INVALID").hasPartialText())
+        assertFalse(rec.copy(complete = true).hasPartialText())
+        assertEquals(409, fixture.arm(id).statusCode())
+        fun arm(target: String = id) = fixture.post("/__ggw/replay/arm", buildJsonObject {
+            put("resultId", target); put("partialText", true)
+        }, management = true)
+        assertEquals(200, arm().statusCode())
+        val stream = fixture.post("/v1/chat/completions", request(stream = true))
+        assertEquals(200, stream.statusCode())
+        assertTrue("visible fragment" in stream.body() && "length" in stream.body() && "private thought" in stream.body())
+        assertEquals(200, arm(onlyThought).statusCode())
+        val thought = fixture.post("/v1/chat/completions", request(stream = true))
+        assertTrue("private thought" in thought.body() && "visible fragment" !in thought.body())
+        val file = fixture.root.resolve("results/$id/raw-1.bin")
+        Files.write(file, ByteArray(Files.size(file).toInt()))
+        assertEquals(409, arm().statusCode())
+        assertFalse(Files.exists(fixture.root.resolve("signer-state")))
+    }
+
     @Test fun partial503IsOptInValidatedTextOnlyAndNeverFallsThrough(): Unit = http { fixture ->
         suspend fun save(visible: String): String {
             val rec = record()
@@ -273,7 +316,7 @@ class WindowsArmedReplayTest {
         assertFalse(original.complete)
         assertEquals(true, fixture.store.detail(original)["partialReplayable"].boolean)
         assertEquals(409, fixture.arm(id).statusCode())
-        assertEquals(409, arm(id, "thought").statusCode())
+        assertEquals(409, arm(id, "tools").statusCode())
         assertEquals(409, arm(save(" ")).statusCode())
         assertEquals(200, arm(id).statusCode())
         val result = fixture.post("/v1/chat/completions", request())

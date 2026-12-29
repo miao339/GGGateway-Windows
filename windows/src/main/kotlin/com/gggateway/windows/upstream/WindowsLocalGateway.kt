@@ -5,6 +5,7 @@ package com.gggateway.gateway
 // Windows overlay of GGGateway d057b32eb87d740a045237dd8344ddee93be9a20.
 // Adds management hooks, loopback API settings and request-local full-result observation.
 import com.gggateway.windows.runtime.WindowsGatewayHooks
+import com.gggateway.windows.runtime.WindowsFailedInput
 import com.gggateway.windows.runtime.WindowsModelSelection
 
 import io.ktor.http.ContentType
@@ -361,6 +362,7 @@ class LocalGateway(
         var code = 200
         var end = InvocationStatus.SUCCESS
         var errorMessage: String? = null
+        var balanceRequest: JsonObject? = null
         var clientResponse: String? = null
         fun interrupted() {
             val stopped = id != generation || status.value == GatewayPhase.STOPPED
@@ -379,6 +381,7 @@ class LocalGateway(
                     capture = RequestCapture(DiagnosticRedaction.sanitize(headers))
                 }
                 val request = readRequest(call, contentLength, trace.record.id.takeIf { capturesOn })
+                balanceRequest = request
                 val name = target?.groupValues?.get(1)
                     ?: request["model"].text?.takeIf(String::isNotBlank)
                     ?: Playground.BOOTSTRAP_MODEL
@@ -388,7 +391,7 @@ class LocalGateway(
                 // A user-armed local result is checked before catalog, signatures or upstream work.
                 if (windowsHooks?.tryReplay(call, protocol, request, name, delivery != Delivery.ONE, delivery == Delivery.JSON_ARRAY) == true) return
                 val spec = WindowsModelSelection.resolve(catalog, name) ?: throw GatewayFailure(404, "Model not found: $safeName")
-                val body = RequestConversion.gemini(protocol, request, spec, signatures)
+                val body = RequestConversion.gemini(protocol, normalizeSearchTools(request), spec, signatures)
                 val search = body["tools"].items.any { it["googleSearch"].present != null }
                 val wire = WireEncoder.encode(body, spec.model.name)
                 trace.update { it.copy(upstreamModel = diagnosticField(spec.model.name, 256), thinking = body["generationConfig"]["thinkingConfig"]["thinkingLevel"].text,
@@ -492,6 +495,15 @@ class LocalGateway(
                         clientRawResponse = clientResponse ?: captured.clientRaw.text(), clientChunks = captured.clientChunks,
                         clientMergedResponse = clientResponse ?: capturedJson(response?.clientResponse())))
                 }.onFailure { logs.log("Capture", "请求与响应数据保存失败（${it.javaClass.simpleName}）", LogLevel.WARN) }.getOrNull() else null
+                // A numeric local estimate can survive result eviction. It never changes upstream usage.
+                if (end != InvocationStatus.SUCCESS && windowsHooks != null &&
+                    !WindowsFailedInput.isLogin(code, errorMessage) && WindowsFailedInput.needsEstimate(trace.record)) {
+                    balanceRequest?.let { req ->
+                        val estimate = try { withContext(Dispatchers.Default) { WindowsFailedInput.estimate(req) } }
+                            catch (_: Exception) { null }
+                        if (estimate != null) trace.event(WindowsFailedInput.EVENT, estimate.toString())
+                    }
+                }
                 val completed = trace.record.copy(status = end, durationMs = duration)
                 try { trace.finish(end, code, errorMessage, captureId, response?.groundingSources ?: 0) }
                 finally { windowsHooks?.finish(completed, code, errorMessage) }

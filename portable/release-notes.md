@@ -1,11 +1,12 @@
-## v0.4.2 小更新
+## v0.4.3 更新
 
-- **新增可选的酒馆悬浮窗。** 收起时在下方显示每条生成任务，展开可查看最近 5 条记录、安排回放或取消回放。计时统一用秒。
-- **可以单独停止一条生成。** 在管理页或悬浮窗点「停止」会断开对应的上游请求，其他任务继续。酒馆原有的停止规则保持不变。
-- **显示思考和生成进度。** 模型旁显示实际思考档位，可查看思考 Token 和平均速度。展开记录可查看上游报告的缓存量及其占输入的比例。
-- **部分 503 记录支持回放。** 已保存正文且通过检查的记录会显示「部分回放」。只回放已收到的正文，结尾可能不完整。
-- **精简报错，改进账号状态判断。** 原文和中文说明放进同一个框。单次生成返回 401 时提示「认证待核对」，不会自动重发。账号列表可查看维护统计和跳过轮换的原因。
-- **修复账号资料保存问题。** 避免刷新时误换账号，单个账号的登录资料被清空也不会阻止其他账号启动。
+- **中断后可以找回更多内容。** 生成中途报错或手动停止后，只要成功保存了可校验的正文或原生思考，就可以尝试「部分回放」。管理页可勾选要回放的内容，悬浮窗默认一起回放。回放不会补写结尾，也不会执行残缺的工具调用。
+- **酒馆悬浮窗升级到 1.8.0。** 生成时可以同时看到速度和已生成的 Token 数，展开后可看最近记录的总用量。管理页能区分原生思考文本、只有思考用量和没有返回思考信息。
+- **模型余额计入失败和取消。** 明确未登录或会话失效的请求除外。缺少上游用量时按本地可用输入估算，无法估算会标明。数值只供参考，不会改变实际配额。
+- **账号可单独重置冷却。** 只清除本机的等待状态，不会增加 Google 配额。生成记录和上游诊断的共用空间提高到 200 MB。
+- **按需使用搜索和评分。** 显式声明搜索工具时才启用搜索。独立的 Gemini Decisions 评分接口需要调用方提供自己的 Google 项目密钥。使用前请确认项目的权限和计费状态，评分会把待评分内容与题目发送给 Google。从酒馆网页调用前，先在「酒馆悬浮窗」允许该端口。普通聊天无需配置评分。
+
+已装悬浮窗的用户，请同步更新压缩包内的 `gggateway-monitor` 文件夹并在酒馆按 Ctrl + F5。未使用悬浮窗的用户直接更新网关即可。
 
 ### 启用酒馆悬浮窗（可选）
 
@@ -25,10 +26,10 @@
 
 ## 遇到问题
 
-先看 [常见问题排查](https://github.com/miao339/GGGateway-Windows/blob/v0.4.2/docs/TROUBLESHOOTING.md)。
+先看 [常见问题排查](https://github.com/miao339/GGGateway-Windows/blob/v0.4.3/docs/TROUBLESHOOTING.md)。
 
 还是没解决就开 [issue](https://github.com/miao339/GGGateway-Windows/issues/new?template=bug_report.md)，模板会提示需要哪些信息。
 
 > **不要在 issue 里贴 `data/` 目录、Cookie、`preferences.json` 或聊天内容。**
 
-[完整使用说明](https://github.com/miao339/GGGateway-Windows/blob/v0.4.2/README.md) · [对应源码与许可](https://github.com/miao339/GGGateway-Windows/tree/v0.4.2) · [上游原项目](https://github.com/GoldenglowMeow/GGGateway)
+[完整使用说明](https://github.com/miao339/GGGateway-Windows/blob/v0.4.3/README.md) · [对应源码与许可](https://github.com/miao339/GGGateway-Windows/tree/v0.4.3) · [上游原项目](https://github.com/GoldenglowMeow/GGGateway)

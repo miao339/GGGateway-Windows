@@ -19,7 +19,7 @@ internal class WindowsResultBudgetExceeded(cause: Throwable? = null) : Exception
 
 internal class WindowsResultRetention(
     private val root: Path,
-    val maxBytes: Long = 100_000_000L,
+    val maxBytes: Long = 200_000_000L,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val clearRetentionMillis: Long = 24L * 60 * 60 * 1_000,
     private val deleteTree: (Path) -> Unit = ::deleteWindowsResultTree,

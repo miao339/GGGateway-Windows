@@ -81,8 +81,63 @@ test('cooldowns expire locally and a rejected reset does not remove the current 
   await f.context.clearCooldown(account.id, entry);
   assert.match(f.text(), /模型冷却中.*HTTP 429/);
   f.context.Date = { now: () => until }; f.listeners.tick();
-  assert.match(f.text(), /可用/); assert.doesNotMatch(f.text(), /冷却/);
+  assert.match(f.text(), /可用/); assert.doesNotMatch(f.text(), /冷却中|剩余|清除冷却/);
+  assert.equal(resetButton(f).disabled, true);
   assert.equal(f.listeners.tick, undefined);
+});
+function resetButton(f, index = 0) {
+  const top = f.$('accounts').children[index].children[0];
+  return top.children.find((child) => child.className.includes('account-reset'));
+}
+test('account reset always shows its idle state and cannot submit an expired or busy row', async () => {
+  const f = fixture();
+  f.render([account]);
+  const idle = resetButton(f);
+  assert.equal(idle.textContent, '重置冷却'); assert.equal(idle.disabled, true);
+  assert.match(idle.title, /暂无本地冷却/);
+  await idle.handlers.click();
+  const model = {model: 'm', until: Date.now()+15000};
+  f.render([{...account, editing:true, cooldowns:[model]}]);
+  assert(resetButton(f).disabled); await resetButton(f).handlers.click();
+  f.render([{...account, cooldowns:[model]}]);
+  const stale = resetButton(f);
+  assert(!stale.disabled);
+  f.context.Date = { now: () => model.until + 1 };
+  await stale.handlers.click();
+  assert.equal(f.requests.length,0);
+});
+test('reset clears only displayed local cooldowns of one account, including a global wait, without replay', async () => {
+  const f=fixture(), until=Date.now()+85000;
+  const model={model:'gemini-4-hydrogen',until}, global={model:'',until:until+1};
+  const other={...account,id:'other',cooldowns:[model]};
+  f.render([{...account, cooldowns:[model,global,{model:'expired',until:1}]}, other]);
+  const button=resetButton(f);
+  assert(!button.disabled); assert.match(button.title,/2 项/);
+  const pending=button.handlers.click();
+  assert(resetButton(f).disabled);
+  await button.handlers.click(); await pending;
+  assert.deepEqual(f.requests.map(r=>({...r.options.body})),[model,global]);
+  assert(f.requests.every(r=>r.options.method==='POST' && r.path==='/__ggw/accounts/synthetic-one/clear-cooldown'));
+  assert(resetButton(f).disabled); assert(!resetButton(f,1).disabled);
+});
+test('account reset leaves later limits alone and reports a partial failure without extra attempts', async () => {
+  const f=fixture(), until=Date.now()+85000, model={model:'a',until}, second={model:'b',until}, third={model:'c',until};
+  const row={...account,cooldowns:[model,second,third]};
+  f.render([row]); const oldButton=resetButton(f);
+  f.render([{...account, cooldowns:[{...model,until:until+1},second,third]}]);
+  await oldButton.handlers.click(); assert.equal(f.requests.length,0);
+  f.render([row]);
+  let msg;
+  f.context.showMessage=(t,k)=>{msg={t,k}};
+  f.respond(async (_path,{body})=>{
+    if(body.model==='b') throw Error('busy');
+    f.render([{...account,cooldowns:[{...model,until:until+1},second,third]}]);
+  });
+  await resetButton(f).handlers.click();
+  assert.deepEqual(f.requests.map(r=>r.options.body.model),['a','b']);
+  assert.equal(msg.k,'error'); assert.match(msg.t,/已清除 1 项.*busy/);
+  assert.match(resetButton(f).title,/3 项/);
+  assert(!resetButton(f).disabled);
 });
 test('the eye changes its icon and label on demand while keeping keyboard focus', async () => {
   const f = fixture(); f.respond(async () => ({ email: 'synthetic@example.invalid' })); f.render([account]);

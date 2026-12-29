@@ -64,6 +64,10 @@ internal interface WindowsUpstreamDiagnosticHook {
 
 internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root: Path) : WindowsGatewayHooks, WindowsUpstreamDiagnosticHook {
     internal val store = WindowsResultStore(root.resolve("results"))
+    private val scoring = lazy {
+        val config = runtime.config
+        WindowsDecisionChannel(resolveOutboundProxy(config.resolvedProxyMode(), config.proxyUrl).proxy)
+    }
     private val replay = WindowsReplayLedger(store::requireReplayable)
     private val armedReplay = WindowsArmedReplay(store::read, store::requireArmedReplayable)
     private data class ActiveGeneration(val writer: WindowsResultStore.Writer,
@@ -77,7 +81,11 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
 
     override fun start() { store.startMaintenance() }
 
-    override fun close() { armedReplay.cancel(); store.close() }
+    override fun close() {
+        if (scoring.isInitialized()) scoring.value.close()
+        armedReplay.cancel()
+        store.close()
+    }
 
     override suspend fun recordUpstreamDiagnostic(operation: WindowsDiagnosticOperation, httpStatus: Int?, rawResponse: String?, localNote: String) {
         withContext(Dispatchers.IO) { store.diagnostics.save(operation, httpStatus, rawResponse, localNote) }
@@ -175,7 +183,8 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
 
     override suspend fun route(call: ApplicationCall): Boolean {
         val path = call.request.path()
-        if (path != "/" && path != "/health" && !path.startsWith("/__ggw/")) return false
+        val decision = path.trimEnd('/') in setOf("/v1beta/decisions", "/v1/decisions")
+        if (!decision && path != "/" && path != "/health" && !path.startsWith("/__ggw/")) return false
         try {
             val config = runtime.config
             val host = call.request.headers[HttpHeaders.Host].orEmpty().lowercase()
@@ -185,19 +194,34 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             val origin = call.request.headers[HttpHeaders.Origin]
             val ownOrigins = loopbackHttpOrigins(config.port)
             val monitor = path == "/__ggw/tavern-monitor" || path == "/__ggw/tavern-monitor/replay" || path == "/__ggw/tavern-monitor/stop"
-            val pairedPort = if (monitor) runtime.monitorPort else runtime.replayTavernPort
+            val pairedPort = if (monitor || decision) runtime.monitorPort else runtime.replayTavernPort
             val allowedOrigins = ownOrigins + pairedPort?.let(::loopbackHttpOrigins).orEmpty()
             if (origin != null && origin !in allowedOrigins) throw GatewayFailure(403, "此网页来源不允许访问本地结果。")
             if (origin != null) {
                 call.response.header(HttpHeaders.AccessControlAllowOrigin, origin)
                 call.response.header(HttpHeaders.Vary, "Origin")
-                call.response.header(HttpHeaders.AccessControlAllowHeaders, "Authorization, Content-Type, X-GGW-Management")
-                call.response.header(HttpHeaders.AccessControlAllowMethods, "GET, POST, OPTIONS")
+                call.response.header(HttpHeaders.AccessControlAllowHeaders, if (decision) "Content-Type, x-goog-api-key, Authorization"
+                    else "Authorization, Content-Type, X-GGW-Management")
+                call.response.header(HttpHeaders.AccessControlAllowMethods, if (decision) "POST, OPTIONS" else "GET, POST, OPTIONS")
             }
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.response.header("X-Content-Type-Options", "nosniff")
             if (call.request.httpMethod == HttpMethod.Options) {
                 call.respondText("", status = HttpStatusCode.NoContent); return true
+            }
+            if (decision) {
+                if (call.request.httpMethod != HttpMethod.Post) throw GatewayFailure(405, "评分仅支持 POST。")
+                if (!call.request.contentType().match(ContentType.Application.Json) || call.request.queryParameters.names().isNotEmpty())
+                    throw GatewayFailure(400, "评分只接受 JSON，请通过 x-goog-api-key 请求头提供 Gemini API Key。")
+                val localKey = runtime.state.snapshot.config.apiKey
+                if (localKey.isNotEmpty() && !LocalApiKey.matches(localKey,
+                        call.request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ", true) }?.substring(7)))
+                    throw GatewayFailure(401, "网关已启用本地鉴权。请另用 Authorization 提供本地 Key，或在数据库直连 Google 官方评分地址。")
+                val key = WindowsDecisionChannel.key(call.request.headers.getAll("x-goog-api-key")?.singleOrNull(), localKey)
+                val payload = withTimeoutOrNull(15_000) { body(call, 4 * 1024 * 1024, checkDepth = true) }
+                    ?: throw GatewayFailure(408, "读取评分请求超时。")
+                send(call, scoring.value.score(key, payload))
+                return true
             }
             if (path == "/health") { send(call, buildJsonObject { put("ok", true); put("candidate", true) }); return true }
             // The configured Tavern receives redacted status and scoped single-request actions.
@@ -244,7 +268,7 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             when {
                 path == "/__ggw/status" && call.request.httpMethod == HttpMethod.Get -> send(call, status())
                 path == "/__ggw/balance" && call.request.httpMethod == HttpMethod.Get && management ->
-                    send(call, WindowsLocalBalance.snapshot(runtime))
+                    send(call, WindowsLocalBalance.snapshot(runtime, store))
                 path == "/__ggw/region/resume" && call.request.httpMethod == HttpMethod.Post && management -> {
                     if (active.value.isNotEmpty()) throw GatewayFailure(409, "还有生成请求正在运行；结束后再恢复调用。")
                     val resumed = runtime.resumeRegionCalls()
@@ -560,7 +584,7 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
         val partial = row["partialReplayable"].boolean == true
         if (input["action"].text != (if (partial) "partial" else "arm") || (!partial && row["complete"].boolean != true))
             throw GatewayFailure(409, "当前记录不可按此方式回放。")
-        armedReplay.arm(row.getValue("id").jsonPrimitive.content, if (partial) buildJsonArray { add("text") } else null,
+        armedReplay.arm(row.getValue("id").jsonPrimitive.content, null,
             partial, idleRevision = revision)
     }
 
@@ -648,7 +672,7 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
         conversion.commitSignatures()
     }
 
-    private suspend fun body(call: ApplicationCall, maxBytes: Int = 32 * 1024 * 1024): JsonObject {
+    private suspend fun body(call: ApplicationCall, maxBytes: Int = 32 * 1024 * 1024, checkDepth: Boolean = false): JsonObject {
         val input = call.receiveChannel()
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -658,7 +682,9 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             if (output.size() + count > maxBytes) throw GatewayFailure(413, "本次输入过大。")
             output.write(buffer, 0, count)
         }
-        return json.parseToJsonElement(output.toString(Charsets.UTF_8)) as? JsonObject ?: throw GatewayFailure(400, "需要 JSON 对象。")
+        val text = output.toString(Charsets.UTF_8)
+        val decoded = if (checkDepth) parseJson(text) else json.parseToJsonElement(text)
+        return decoded as? JsonObject ?: throw GatewayFailure(400, "需要 JSON 对象。")
     }
 
     private suspend fun send(call: ApplicationCall, value: JsonElement, status: Int = 200) {

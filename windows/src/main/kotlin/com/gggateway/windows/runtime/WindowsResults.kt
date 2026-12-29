@@ -78,15 +78,15 @@ internal data class WindowsResultRecord(
 ) {
     override fun toString(): String = "WindowsResultRecord(redacted)"
 
-    // A later 503 can follow a fully received round. Never offer a thought-only
-    // result, a blocked response, or a locally broken archive as visible text.
+    // A decoded stream may end in a remote error before read() returns -1.
+    // Partial replay still requires a committed, byte-for-byte verified archive.
     fun hasPartialText(): Boolean {
-        if (complete || httpStatus != 503 || status != InvocationStatus.ERROR.name ||
-            rawArchives.none { it.response?.httpStatus == 200 && it.eof } ||
+        if (complete || status !in listOf(InvocationStatus.ERROR.name, InvocationStatus.CANCELLED.name) ||
+            rawArchives.none { it.response?.httpStatus == 200 && it.size > 0 } ||
             native["promptFeedback"]["blockReason"].text?.let { it != "BLOCK_REASON_UNSPECIFIED" } == true) return false
         val candidate = native["candidates"].items.singleOrNull() ?: return false
         if (candidate["finishReason"].text !in listOf(null, "MAX_TOKENS", "CONTINUATION", "STOP")) return false
-        return candidate["content"]["parts"].items.any { it["thought"].boolean != true && !it["text"].text.isNullOrBlank() }
+        return candidate["content"]["parts"].items.any { !it["text"].text.isNullOrBlank() }
     }
 }
 
@@ -138,7 +138,7 @@ internal class WindowsResultStore(
     private var monitorVersion: String? = null
     private var monitorRows = emptyList<JsonObject>()
     private val monitorFields = setOf("id", "createdAt", "model", "status", "complete", "httpStatus",
-        "durationMs", "firstOutputMs", "responseMs", "outputTokens", "tokensPerSecond", "rateKind",
+        "durationMs", "firstOutputMs", "responseMs", "outputTokens", "totalTokens", "tokensPerSecond", "rateKind",
         "thinkingControl", "controlReconstructed", "thoughtTokens", "partialReplayable", "manualStop")
 
     fun recentMeasurements(): List<JsonObject> = synchronized(lock) {
@@ -251,7 +251,7 @@ internal class WindowsResultStore(
         if (record.complete) return requireReplayable(record)
         val current = read(record.id)
         if (!current.hasPartialText() || current != record)
-            throw GatewayFailure(409, "部分正文不可用或记录已经改变，没有请求上游。")
+            throw GatewayFailure(409, "部分内容不可用或记录已经改变，没有请求上游。")
     }
 
     fun detail(record: WindowsResultRecord): JsonObject {
@@ -297,7 +297,7 @@ internal class WindowsResultStore(
         var total = 0L
         for (archive in record.rawArchives) {
             if (!rawPattern.matches(archive.name) || archive.size !in 0..maxBytes || !digestPattern.matches(archive.sha256) ||
-                (archive.response?.httpStatus ?: 200) == 200 && (!archive.eof || archive.size == 0L))
+                (archive.response?.httpStatus ?: 200) == 200 && (archive.size == 0L || (!archive.eof && !record.hasPartialText())))
                 throw GatewayFailure(409, "原始档案校验信息或结束状态无效。")
             total += archive.size
             if (total > maxBytes) throw GatewayFailure(409, "原始档案总量超过读取上限。")

@@ -287,6 +287,20 @@ class WindowsManagementHooksTest {
         assertFalse(detail.toString().contains("synthetic-secret"))
     }
 
+    @Test fun decisionsUseOnlyAnExplicitTavernOriginAndNeverBorrowChatCredentials(): Unit = test { fixture ->
+        val path = "/v1beta/decisions"
+        val origin = "http://localhost:8123"
+        assertEquals(403, fixture.request(path, origin = origin, method = "OPTIONS").statusCode())
+        fixture.runtime.saveMonitorPort(8123)
+        val opts = fixture.request(path, origin = origin, method = "OPTIONS")
+        assertEquals(204, opts.statusCode())
+        assertEquals(origin, opts.headers().firstValue("Access-Control-Allow-Origin").orElse(""))
+        assertEquals(401, fixture.request(path, buildJsonObject {}, origin = origin).statusCode())
+        assertEquals(403, fixture.request("/__ggw/results", origin = origin).statusCode())
+        fixture.runtime.saveMonitorPort(null)
+        assertEquals(403, fixture.request(path, origin = origin, method = "OPTIONS").statusCode())
+    }
+
     @Test fun monitorNeedsExplicitConsentIndependentOfLegacyReplayPort(): Unit = test { fixture ->
         val setting = "/__ggw/connection/monitor-port"
         val monitor = "/__ggw/tavern-monitor"
@@ -598,7 +612,7 @@ class WindowsManagementHooksTest {
         assertNoPrivateFields(saving)
         observer.wrap(ByteArrayInputStream("synthetic-private-response".toByteArray())).use { it.readBytes() }
         val chunk = GenerationChunk(parts = listOf(buildJsonObject { put("text", "synthetic-private-response") }),
-            finish = "STOP", usage = Usage(output = 20, thoughts = 7))
+            finish = "STOP", usage = Usage(input = 100, output = 20, thoughts = 7, total = 127))
         observer.chunk(chunk); observer.delivered(chunk)
         val finishing = pending(assertNotNull(saving["cursor"].text))
         fixture.hooks.finish(completed, 200, null)
@@ -609,6 +623,11 @@ class WindowsManagementHooksTest {
         assertNoPrivateFields(finishedMonitor)
         assertEquals(0, finishedMonitor["active"].integer)
         assertEquals(5_000L, finishedMonitor["recent"].items.single()["durationMs"].long)
+        val recent = finishedMonitor["recent"].items.single()
+        assertEquals(127L, recent["totalTokens"].long)
+        assertEquals(20L, recent["outputTokens"].long)
+        assertEquals(7L, recent["thoughtTokens"].long)
+        assertNull(recent["inputTokens"])
         assertEquals(0, ended["active"].integer)
         assertTrue(ended["requests"].items.isEmpty())
         assertNotEquals(initial["recordsVersion"].text, ended["recordsVersion"].text)
@@ -850,7 +869,7 @@ class WindowsManagementHooksTest {
             val payload = Json.parseToJsonElement(response.body())
             assertEquals(expected, payload["records"].items.size)
             assertEquals(23, payload["total"].integer)
-            assertEquals(100_000_000L, payload["maxStorageBytes"].long)
+            assertEquals(200_000_000L, payload["maxStorageBytes"].long)
             assertEquals(populatedVersion, payload["version"].text)
         }
         assertEquals(400, fixture.request("/__ggw/results?page=0", bearer = false, management = true).statusCode())

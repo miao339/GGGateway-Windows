@@ -63,18 +63,31 @@ internal class WindowsArmedReplay(
     })
 
     fun arm(resultId: String, kinds: JsonElement? = null, partialText: Boolean = false, idleRevision: Long? = null): JsonObject {
-        val selection = WindowsReplayParts.parse(kinds)
         val record = readRecord(resultId)
+        val requested = WindowsReplayParts.parse(kinds)
         if (partialText) {
-            if (selection?.kinds != setOf("text") || !record.hasPartialText())
-                throw GatewayFailure(409, "只有已保存正文的 503 记录可部分回放。")
+            if (!record.hasPartialText() || requested?.kinds?.contains("tools") == true)
+                throw GatewayFailure(409, "部分回放仅支持已保存的正文与原生思考。")
         } else requireComplete(record)
         validateRecord(record)
+        val selection = requested ?: if (partialText) {
+            val views = WindowsResultStore.views(record.native)
+            WindowsReplayParts.parse(buildJsonArray {
+                for (kind in listOf("text", "thought")) if (!views[kind].text.isNullOrBlank()) add(kind)
+            })
+        } else null
         val payload = if (partialText) {
-            // Emit only literal visible text. Preserve truncation in the protocol, never
-            // fabricate a successful STOP or reuse signatures from a partial tool call.
-            val text = WindowsResultStore.views(record.native)["text"].text.orEmpty()
-            GenerationChunk(parts = listOf(buildJsonObject { put("text", text) }), finish = "MAX_TOKENS", usage = Usage()).gemini()
+            // Keep part order and thought flags. Never emit partial tools, signatures or a successful STOP.
+            val selected = requireNotNull(selection).select(record.native)
+            val parts = selected["candidates"][0]["content"]["parts"].items.mapNotNull { part ->
+                val text = part["text"].text ?: return@mapNotNull null
+                buildJsonObject {
+                    put("text", text)
+                    if (part["thought"].boolean == true) put("thought", true)
+                }
+            }
+            if (parts.none { !it["text"].text.isNullOrBlank() }) throw GatewayFailure(409, "所选内容为空。")
+            GenerationChunk(parts = parts, finish = "MAX_TOKENS", usage = Usage()).gemini()
         } else selection?.select(record.native) ?: record.native
         val next = Armed(record, selection, payload)
         return synchronized(lock) {
@@ -106,7 +119,7 @@ internal class WindowsArmedReplay(
     private fun checkCurrent(selected: Armed) {
         val record = readRecord(selected.record.id)
         if (selected.record.complete) requireComplete(record)
-        else if (!record.hasPartialText()) throw GatewayFailure(409, "部分正文已不可用，本次未交付。")
+        else if (!record.hasPartialText()) throw GatewayFailure(409, "部分内容已不可用，本次未交付。")
         if (record != selected.record) throw GatewayFailure(409, "待回放的结果已经改变，本次未交付，也没有请求上游。")
         validateRecord(record)
     }
