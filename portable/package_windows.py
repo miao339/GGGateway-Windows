@@ -1,5 +1,6 @@
 """Assemble the public Windows x64 archive from the built app and an official JRE."""
 import argparse
+import re
 import hashlib
 from pathlib import Path, PurePosixPath
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -83,6 +84,7 @@ def add_signer(archive, signer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", required=True, help="Release tag, for example v0.4.4")
     parser.add_argument("--jre-zip", required=True, type=Path)
     parser.add_argument(
         "--signer",
@@ -92,6 +94,8 @@ def main():
     )
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
+    if not re.fullmatch(r"v(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}", args.version):
+        raise ValueError("Expected a stable vMAJOR.MINOR.PATCH tag")
     if not args.signer.is_file():
         raise ValueError(f"Signing component not found: {args.signer}")
     args.out.mkdir(parents=True, exist_ok=True)
@@ -102,7 +106,15 @@ def main():
             launcher = (ROOT / "portable/Start.bat").read_bytes().replace(b"\r\n", b"\n")
             add_bytes(archive, "Start.bat", launcher.replace(b"\n", b"\r\n"))
             for name in ("LICENSE", "NOTICE.md", "README.md"):
-                add_bytes(archive, name, (ROOT / name).read_bytes())
+                data = (ROOT / name).read_bytes()
+                if name in {"NOTICE.md", "README.md"}:
+                    # Keep package links to the corresponding source current on later automated releases.
+                    tag = args.version.encode("ascii")
+                    data = re.sub(rb"(https://github\.com/miao339/GGGateway-Windows/(?:blob|tree)/)v\d+\.\d+\.\d+",
+                                  lambda m: m[1] + tag, data)
+                    data = re.sub(rb"\[v\d+\.\d+\.\d+\]\(https://github\.com/miao339/GGGateway-Windows/tree/",
+                                  b"[" + tag + b"](https://github.com/miao339/GGGateway-Windows/tree/", data)
+                add_bytes(archive, name, data)
             add_bytes(archive, "使用说明.txt", (ROOT / "portable/使用说明.txt").read_bytes())
             for name in ("index.js", "manifest.json"):
                 add_bytes(archive, "gggateway-monitor/" + name, (ROOT / "integrations/gggateway-monitor" / name).read_bytes())
@@ -112,6 +124,11 @@ def main():
             add_signer(archive, args.signer)
             add_libraries(archive)
             add_runtime(archive, args.jre_zip)
+            add_bytes(archive, "VERSION", (args.version + "\n").encode("ascii"))
+            # Only these files belong to the updater. Never enumerate the user's installation.
+            rows = [hashlib.sha256(archive.read(name)).hexdigest() + "  " + name.split("/", 1)[1]
+                    for name in sorted(archive.namelist())]
+            add_bytes(archive, "portable-files.sha256", ("\n".join(rows) + "\n").encode("utf-8"))
         partial.replace(target)
     finally:
         partial.unlink(missing_ok=True)

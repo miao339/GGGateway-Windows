@@ -220,7 +220,15 @@ class LocalGateway(
                     val job = currentCoroutineContext().job
                     val accepted = synchronized(requests) { id == generation && requests.add(job) }
                     if (accepted) try {
-                        route(call, port, id)
+                        val guarded = call.request.httpMethod !in setOf(HttpMethod.Get, HttpMethod.Head, HttpMethod.Options) &&
+                            call.request.path() !in setOf("/__ggw/update/check", "/__ggw/update/install")
+                        if (guarded && windowsHooks?.enterWrite() == false) {
+                            call.respondText("网关正在更新，请稍后重试。", status = HttpStatusCode.ServiceUnavailable)
+                        } else try {
+                            route(call, port, id)
+                        } finally {
+                            if (guarded) windowsHooks?.leaveWrite()
+                        }
                     } finally {
                         synchronized(requests) { requests.remove(job) }
                     }

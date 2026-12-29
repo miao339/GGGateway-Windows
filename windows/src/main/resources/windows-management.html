@@ -710,6 +710,22 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; }
     }
+    #updateButton { gap:6px; font-size:13px; padding:6px 10px; }
+    #updateButton[data-ready=true] { color:var(--accent); border-color:var(--accent-border); background:var(--tint); }
+    #updateButton[data-ready=true]::after { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    #updateDialog { width:min(450px,calc(100% - 28px)); }
+    #updateVersion { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+      border-radius:10px; background:var(--soft); padding:13px 14px; color:var(--ink); font-size:14px; }
+    #updateVersion strong { font-variant-numeric:tabular-nums; }
+    #updateVersion a { color:var(--accent); font-size:13px; }
+    #updateDialog p { line-height:1.65; }
+    #updateNotice { color:var(--ink); font-size:14px; margin:16px 0 8px; }
+    #updateDialog .dialog-actions { margin-top:20px; }
+    #updateDismiss { margin-right:auto; }
+    @media(max-width:520px) {
+      #updateButton { padding:5px; font-size:12px; }
+      #updateButton span { display:none; }
+    }
   </style>
 </head>
 <body>
@@ -721,6 +737,9 @@
         <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" fill="none"><rect width="32" height="32" rx="10" fill="currentColor"/><path d="M7 12l9-5 9 5-9 5z" fill="#fff"/><path d="M7 16.5l9 5 9-5M7 21l9 5 9-5" stroke="#fff" stroke-opacity=".85" stroke-width="2" stroke-linejoin="round"/></svg>GGGateway<span class="vline" aria-hidden="true"></span><span class="head-label">管理台</span>
       </div>
       <div class="header-actions">
+        <button type="button" id="updateButton" aria-controls="updateDialog" aria-haspopup="dialog" aria-label="检查更新" title="检查更新">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span id="updateLabel">检查更新</span>
+        </button>
         <span class="local-label">本地管理</span><span class="vline" aria-hidden="true"></span>
         <button id="themeSwitch" type="button" class="theme-switch" role="switch" aria-label="深色模式" aria-checked="false">
           <span class="theme-track" aria-hidden="true">
@@ -931,6 +950,20 @@
       </div>
     </main>
   </div>
+  <dialog id="updateDialog" aria-labelledby="updateTitle" aria-describedby="updateNotice updateHint">
+    <div class="modal-head"><h2 id="updateTitle">检查更新</h2><form method="dialog"><button class="icon" type="submit" aria-label="关闭">×</button></form></div>
+    <div id="updateVersion">
+      <strong id="updateNumbers">正在读取当前版本…</strong>
+      <a id="updateNotes" href="https://github.com/miao339/GGGateway-Windows/releases/latest" target="_blank" rel="noopener noreferrer">版本说明 ↗</a>
+    </div>
+    <p id="updateNotice" role="status" aria-live="polite">正在查询 GitHub 正式版…</p>
+    <p id="updateHint">打开管理页时自动检查 GitHub 正式版。只有点击安装后才会下载更新。</p>
+    <div class="dialog-actions">
+      <button id="updateDismiss" type="button" hidden>今日不再提示</button>
+      <button id="updateLater" type="button">稍后</button>
+      <button id="updateAction" class="primary" type="button" disabled>检查中…</button>
+    </div>
+  </dialog>
   <dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
     <div class="modal-head"><h2 id="appearanceTitle">外观设置</h2><form method="dialog"><button class="icon" type="submit" aria-label="关闭"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button></form></div>
         <label class="system-theme-option"><input id="followSystemTheme" type="checkbox" checked>跟随系统外观</label>
@@ -2735,6 +2768,111 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) stopBalance(); else void refreshBalance(); });
     window.addEventListener('pagehide', stopBalance);
     window.addEventListener('pageshow', (event) => { if (event.persisted) void refreshBalance(); });
+    // portable-updates:start
+    function bindPortableUpdates() {
+      const openButton = $('updateButton'), popup = $('updateDialog'), action = $('updateAction');
+      const dismissed = 'gggateway.update.snooze';
+      const day = () => {
+        const d = new Date();
+        return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-');
+      };
+      let poll, last, active, requested = '', started = 0, automatic = true, disconnected = false;
+      function snoozed() {
+        try { return localStorage.getItem(dismissed) === day(); } catch (_) { return false; }
+      }
+      function show() { if (!popup.open) popup.showModal(); }
+      function next(ms) { clearTimeout(poll); poll = setTimeout(() => load('status'), ms); }
+      function render(s) {
+        const running = ['downloading', 'installing'].includes(s.phase);
+        const checking = s.phase === 'checking';
+        const hasUpdate = Boolean(s.available && !checking && !running && s.phase !== 'failed');
+        const title = running ? '正在更新' : hasUpdate ? '发现新版本' : '检查更新';
+        const label = running ? '正在更新' : hasUpdate ? '立即更新' : '检查更新';
+        openButton.dataset.ready = String(hasUpdate);
+        openButton.title = openButton.ariaLabel = label + (s.current ? ' · 当前 ' + s.current : '');
+        $('updateLabel').textContent = label;
+        $('updateTitle').textContent = title;
+        $('updateNumbers').textContent = s.current ? s.current + (s.available ? '  →  ' + s.latest : '') : 'Windows 便携版';
+        $('updateNotes').href = 'https://github.com/miao339/GGGateway-Windows/releases/' +
+          (/^v\d+\.\d+\.\d+$/.test(s.latest) ? 'tag/' + s.latest : 'latest');
+        $('updateNotice').textContent = hasUpdate && s.busy ? '请等生成结束，完成或取消待回放内容后再更新。' :
+          s.message || '打开管理页时会自动检查 GitHub 正式版。';
+        $('updateHint').textContent = hasUpdate || running ?
+          '安装会重启网关，保留账号、配置和记录，并备份旧程序。酒馆里单独安装的悬浮窗仍需手动更新。' :
+          '仅检查 GitHub 正式版。未确认安装前不会下载程序。';
+        $('updateDismiss').hidden = !hasUpdate;
+        $('updateLater').textContent = hasUpdate ? '稍后' : '关闭';
+        action.textContent = running ? '更新中…' : checking ? '检查中…' : hasUpdate ? '安装并重启' : '重新检查';
+        action.hidden = !s.supported;
+        action.disabled = running || checking || !s.supported || (hasUpdate && s.busy);
+        if (hasUpdate && automatic) {
+          automatic = false;
+          if (!snoozed() && !document.querySelector('dialog[open]') &&
+              !document.activeElement?.matches?.('input, textarea, [contenteditable]')) show();
+        }
+        if (running || checking) next(900);
+        else if (hasUpdate && popup.open) next(2500);
+      }
+      async function load(kind) {
+        if (active) return;
+        active = true;
+        clearTimeout(poll);
+        const querying = kind === 'auto' || kind === 'manual';
+        const install = kind === 'install';
+        if (querying || install) action.disabled = true;
+        if (install) { requested = last.latest; started = Date.now(); }
+        try {
+          const suffix = querying ? '/check' : install ? '/install' : '';
+          const options = suffix ? { method: 'POST', body: install ? { version: requested } : (kind === 'manual' ? { manual:true } : {}) } : {};
+          const state = await api('/__ggw/update' + suffix, options);
+          if (requested && state.current === requested) {
+            $('updateNotice').textContent = '更新成功，正在刷新管理页…';
+            location.reload();
+            return;
+          }
+          if (state.phase === 'downloading' || state.phase === 'installing') {
+            if (!requested) { requested = state.latest; started = Date.now(); }
+          } else {
+            requested = '';
+            disconnected = false;
+          }
+          last = state;
+          render(state);
+        } catch (error) {
+          if (requested && !install && Date.now() - started < 360000) {
+            disconnected = true;
+            $('updateNotice').textContent = '正在等待网关重新连接，请勿关闭网关窗口。';
+            next(1500);
+          } else {
+            requested = '';
+            $('updateNotice').textContent = disconnected ? '连接未恢复，请检查网关窗口中的提示。' :
+              error.message || '检查更新失败，请稍后重试。';
+            action.disabled = false;
+            action.textContent = '重新检查';
+            last = null;
+          }
+        } finally { active = false; }
+      }
+      openButton.addEventListener('click', () => {
+        automatic = false;
+        show();
+        if (!active) void load(requested || last?.available ? 'status' : 'manual');
+      });
+      $('updateLater').addEventListener('click', () => popup.close());
+      $('updateDismiss').addEventListener('click', () => {
+        try { localStorage.setItem(dismissed, day()); } catch (_) {}
+        popup.close();
+      });
+      action.addEventListener('click', () => {
+        if (active || action.disabled) return;
+        void load(last?.available && last.phase === 'available' ? 'install' : 'manual');
+      });
+      window.addEventListener('pagehide', () => clearTimeout(poll));
+      window.addEventListener('pageshow', event => { if (event.persisted) void load('status'); });
+      void load('auto');
+    }
+    // portable-updates:end
+    bindPortableUpdates();
     resumePageRefresh(); refreshResults(1); void refreshBalance();
   </script>
 </body>

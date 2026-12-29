@@ -5,7 +5,9 @@ import com.gggateway.windows.runtime.WindowsManagementHooks
 import com.gggateway.windows.runtime.WindowsRuntime
 import com.gggateway.windows.runtime.WindowsRuntimeBinding
 import com.gggateway.windows.runtime.windowsGatewayHome
-import kotlinx.coroutines.awaitCancellation
+import com.gggateway.windows.runtime.PortableSwap
+import com.gggateway.windows.runtime.PortableUpdates
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import java.awt.Desktop
 import java.net.URI
@@ -54,20 +56,30 @@ fun main(args: Array<String>) {
     val home = windowsGatewayHome()
     val root = if (mode == CandidateMode.DATA_DIR) Path.of(args[2]) else home.resolve("data")
     val binding = if (production) WindowsRuntimeBinding(WINDOWS_GATEWAY_PORT, home.resolve("bin/waa-signer.exe")) else null
+    val switching = CompletableDeferred<Unit>()
+    val portable = home.takeIf { mode == CandidateMode.SERVE || mode == CandidateMode.OPEN_BROWSER }
     runBlocking {
         val runtime = WindowsRuntime(root)
         val shutdown = Thread({ runBlocking { runtime.close() } }, "gggateway-candidate-shutdown")
         java.lang.Runtime.getRuntime().addShutdownHook(shutdown)
         try {
             runtime.start(
-                WindowsManagementHooks(runtime, root), binding, automaticAccountMaintenance = true,
-                portableHome = home.takeIf { mode == CandidateMode.SERVE || mode == CandidateMode.OPEN_BROWSER },
+                WindowsManagementHooks(runtime, root, portable) { switching.complete(Unit) }, binding, automaticAccountMaintenance = true,
+                portableHome = portable,
             )
+            val updated = System.getProperty("gggateway.updated")
+            if (portable != null && updated in setOf("yes", "rollback") &&
+                PortableUpdates.portableHome(portable, runtime.config.port) != null) {
+                runCatching { PortableSwap(portable).finish(updated == "rollback") }
+                    .onFailure { System.err.println("请保留 .gggateway-update，更新记录未能完全整理。") }
+            }
             announceGateway(runtime.config.port, mode)
-            awaitCancellation()
+            switching.await()
         } finally {
             runtime.close()
             runCatching { java.lang.Runtime.getRuntime().removeShutdownHook(shutdown) }
         }
     }
+    // The stable portable launcher, not an HTTP request parameter, selects the installer.
+    if (switching.isCompleted) kotlin.system.exitProcess(73)
 }

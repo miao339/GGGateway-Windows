@@ -47,6 +47,8 @@ private fun loopbackHttpOrigins(port: Int): Set<String> {
 
 /** Narrow Windows host seam; the vendored core remains unchanged on disk. */
 interface WindowsGatewayHooks {
+    fun enterWrite(): Boolean = true
+    fun leaveWrite() {}
     suspend fun route(call: ApplicationCall): Boolean
     fun modelList(protocol: ApiProtocol, query: Map<String, String>): JsonElement? = null
     suspend fun tryReplay(call: ApplicationCall, protocol: ApiProtocol, request: JsonObject,
@@ -62,7 +64,12 @@ internal interface WindowsUpstreamDiagnosticHook {
     suspend fun recordAccountPage(httpStatus: Int?, googleError: GoogleNativeErrorDetails?, note: String)
 }
 
-internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root: Path) : WindowsGatewayHooks, WindowsUpstreamDiagnosticHook {
+internal class WindowsManagementHooks(
+    private val runtime: WindowsRuntime,
+    root: Path,
+    private val portableHome: Path? = null,
+    private val requestRestart: () -> Unit = {},
+) : WindowsGatewayHooks, WindowsUpstreamDiagnosticHook {
     internal val store = WindowsResultStore(root.resolve("results"))
     private val scoring = lazy {
         val config = runtime.config
@@ -79,9 +86,23 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
     private val progressCursor = Regex("[0-9a-f]{64}")
     private val json = Json { ignoreUnknownKeys = false }
 
+    private val updates = lazy {
+        val home = portableHome?.let { PortableUpdates.portableHome(it, runtime.config.port) }
+        PortableUpdates(home, home?.let(PortableFiles::readVersion).orEmpty(), source = {
+            val config = runtime.config
+            GitHubReleases(resolveOutboundProxy(config.resolvedProxyMode(), config.proxyUrl).proxy)
+        }, busy = {
+            val state = armedReplay.progress.value
+            active.value.isNotEmpty() || state["state"].text == "armed" || state["sending"].items.isNotEmpty()
+        }, restart = requestRestart, rolledBack = System.getProperty("gggateway.updated") == "rollback")
+    }
+
+    override fun enterWrite() = updates.value.enter()
+    override fun leaveWrite() = updates.value.leave()
     override fun start() { store.startMaintenance() }
 
     override fun close() {
+        if (updates.isInitialized()) updates.value.close()
         if (scoring.isInitialized()) scoring.value.close()
         armedReplay.cancel()
         store.close()
@@ -267,6 +288,22 @@ internal class WindowsManagementHooks(private val runtime: WindowsRuntime, root:
             if (!management && !bearer) throw GatewayFailure(401, "需要本地管理页面或正确的 API Key。")
             when {
                 path == "/__ggw/status" && call.request.httpMethod == HttpMethod.Get -> send(call, status())
+                path == "/__ggw/update" && call.request.httpMethod == HttpMethod.Get && management ->
+                    send(call, updates.value.status())
+                path in setOf("/__ggw/update/check", "/__ggw/update/install") && management -> {
+                    if (origin !in ownOrigins || call.request.httpMethod != HttpMethod.Post ||
+                        !call.request.contentType().match(ContentType.Application.Json) || call.request.queryParameters.names().isNotEmpty())
+                        throw GatewayFailure(403, "请从本机管理页操作更新。")
+                    val input = body(call, 512)
+                    if (path.endsWith("/check")) {
+                        if (input.isNotEmpty() && input != buildJsonObject { put("manual", true) })
+                            throw GatewayFailure(400, "检查参数无效。")
+                        send(call, updates.value.check(input.isNotEmpty()))
+                    } else {
+                        if (input.keys != setOf("version")) throw GatewayFailure(400, "请选择正式版本。")
+                        send(call, updates.value.install(input["version"].text.orEmpty()))
+                    }
+                }
                 path == "/__ggw/balance" && call.request.httpMethod == HttpMethod.Get && management ->
                     send(call, WindowsLocalBalance.snapshot(runtime, store))
                 path == "/__ggw/region/resume" && call.request.httpMethod == HttpMethod.Post && management -> {

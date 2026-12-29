@@ -39,6 +39,8 @@ def exercise(archive_path):
             package.extractall(destination)
         app = destination / "GGGateway-2333"
         ensure(not (app / "data").exists(), "Bundle contains existing data")
+        ensure((app / "VERSION").read_text(encoding="ascii").strip().startswith("v"), "Missing release tag")
+        ensure((app / "portable-files.sha256").is_file(), "Missing update file list")
         extension = app / "gggateway-monitor"
         manifest = json.loads((extension / "manifest.json").read_text(encoding="utf-8"))
         script = (extension / "index.js").read_text(encoding="utf-8")
@@ -101,6 +103,10 @@ def exercise_launchers(work, app):
             page = read("/").decode("utf-8")
             ensure("GGGateway" in page and "本地管理" in page, "Wrong management page")
             ensure('id="modelsRefresh"' in page and 'id="recordFilterMenu"' in page, "Outdated model controls")
+            update = json.loads(read("/__ggw/update"))
+            ensure('id="updateButton"' in page and 'id="updateDialog"' in page, "Missing update controls")
+            if update["supported"]:
+                ensure(update["current"] == (app / "VERSION").read_text().strip(), "Incorrect installed version")
             status = json.loads(read("/__ggw/status"))
             ensure(status["phase"] == "RUNNING" and status["baseUrl"] == BASE + "/v1", "Incorrect service address or phase")
             ensure(status["accounts"] == [] and status["active"] == 0, "Expected an empty fresh install")

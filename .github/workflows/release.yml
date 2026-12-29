@@ -8,13 +8,14 @@ on:
       ref:
         description: Existing release tag to build
         required: true
-        default: v0.4.3
+        default: v0.4.4
 
 permissions:
   contents: read
 
 concurrency:
-  group: portable-${{ inputs.ref || github.ref_name }}
+  # Serialize all stable tags so an older build cannot race the Latest promotion.
+  group: windows-portable-stable
   cancel-in-progress: false
 
 jobs:
@@ -29,6 +30,12 @@ jobs:
       RUNTIME_FILE: OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip
       RUNTIME_SOURCES: OpenJDK21U-jdk-sources_21.0.13.1_2.tar.gz
     steps:
+      - name: Validate the stable release tag
+        run: |
+          if ($env:RELEASE_TAG -cnotmatch '^v(?:0|[1-9][0-9]{0,7})(?:\.(?:0|[1-9][0-9]{0,7})){2}$') {
+            throw 'Only vMAJOR.MINOR.PATCH tags can publish a portable release'
+          }
+
       - name: Check out the tagged source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -120,7 +127,7 @@ jobs:
       - name: Assemble the portable ZIP and test the extracted copy
         run: |
           $out = Join-Path $env:RUNNER_TEMP release-files
-          python portable/package_windows.py --jre-zip (Join-Path $env:RUNNER_TEMP $env:RUNTIME_FILE) --signer $env:SIGNER_EXE --out $out
+          python portable/package_windows.py --version $env:RELEASE_TAG --jre-zip (Join-Path $env:RUNNER_TEMP $env:RUNTIME_FILE) --signer $env:SIGNER_EXE --out $out
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python portable/smoke_windows.py (Join-Path $out 'GGGateway-2333-windows-x64.zip')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -132,14 +139,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $localSha = git rev-parse HEAD
+          $remoteSha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:RELEASE_TAG" --jq .sha
+          if ($LASTEXITCODE -or !$localSha -or $remoteSha -cne $localSha) { throw 'The tag no longer matches the build' }
+          $folder = Join-Path $env:RUNNER_TEMP release-files
+          $files = @('GGGateway-2333-windows-x64.zip', 'SHA256SUMS.txt', $env:RUNTIME_SOURCES) | ForEach-Object {
+            Get-Item -LiteralPath (Join-Path $folder $_) -ErrorAction Stop
+          }
           $existing = gh release view $env:RELEASE_TAG --json isDraft --jq .isDraft 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $env:RELEASE_TAG --verify-tag --draft --prerelease --title "GGGateway Windows 2333 · $env:RELEASE_TAG" --notes-file portable/release-notes.md
+            $notes = @('--generate-notes')
+            if ((Get-Content portable/release-notes.md -First 1) -ceq "## $env:RELEASE_TAG 更新") {
+              $notes = @('--notes-file', 'portable/release-notes.md')
+            }
+            gh release create $env:RELEASE_TAG --verify-tag --draft --prerelease --title "GGGateway Windows 2333 · $env:RELEASE_TAG" @notes
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } elseif ($existing -ne 'true') {
             throw 'This tag already has a published release'
           }
-          $files = Get-ChildItem (Join-Path $env:RUNNER_TEMP release-files) -File
           gh release upload $env:RELEASE_TAG $files.FullName --clobber
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          gh release edit $env:RELEASE_TAG --draft=false --prerelease
+          # Recheck uploaded assets before exposing this build to installed clients.
+          $release = gh release view $env:RELEASE_TAG --json isDraft,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$release.isDraft -or $release.assets.Count -ne $files.Count) { throw 'Unexpected release files' }
+          foreach ($file in $files) {
+            $asset = @($release.assets | Where-Object { $_.name -ceq $file.Name })
+            $sha = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset.Count -ne 1 -or $asset[0].state -ne 'uploaded' -or $asset[0].digest -cne "sha256:$sha") {
+              throw "Uploaded asset could not be verified: $($file.Name)"
+            }
+          }
+          $latest = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" --jq .tag_name
+          if ($LASTEXITCODE -or $latest -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or
+              [version]$env:RELEASE_TAG.Substring(1) -le [version]$latest.Substring(1)) {
+            throw 'Will not replace a newer public release. Inspect the draft.'
+          }
+          gh release edit $env:RELEASE_TAG --draft=false --prerelease=false --latest=true

@@ -9,6 +9,7 @@ set "URL=http://127.0.0.1:%PORT%/"
 set "openBrowser=--open-browser"
 if /i "%~1"=="--no-browser" set "openBrowser="
 set "launchLink="
+set "updated=no"
 
 if not exist ".\runtime\bin\java.exe" goto notExtracted
 
@@ -52,8 +53,33 @@ goto finish
 
 :serve
 if not exist ".\bin\waa-signer.exe" call :warnNoSigner
-".\runtime\bin\java.exe" "-Dgggateway.home=." -cp ".\lib\*" com.gggateway.windows.CandidateMainKt --serve %openBrowser%
+".\runtime\bin\java.exe" "-Dgggateway.home=." "-Dgggateway.portable=1" "-Dgggateway.updated=%updated%" -cp ".\lib\*" com.gggateway.windows.CandidateMainKt --serve %openBrowser%
 set "result=%errorlevel%"
+if "%result%"=="73" goto installUpdate
+if "%updated%"=="yes" if exist ".\.gggateway-update\pending\switched" goto rollbackUpdate
+goto finish
+
+:installUpdate
+echo 正在更新程序，数据目录保持不变，请勿关闭窗口。
+set "openBrowser="
+".\.gggateway-update\pending\runner\runtime\bin\java.exe" -cp ".\.gggateway-update\pending\runner\lib\*" com.gggateway.windows.runtime.WindowsPortableInstallerKt install
+if errorlevel 2 goto updateError
+if errorlevel 1 goto resumeOld
+set "updated=yes"
+goto serve
+
+:rollbackUpdate
+echo 新版未能启动，正在恢复。
+".\.gggateway-update\pending\runner\runtime\bin\java.exe" -cp ".\.gggateway-update\pending\runner\lib\*" com.gggateway.windows.runtime.WindowsPortableInstallerKt restore
+if errorlevel 1 goto updateError
+:resumeOld
+echo 保留原版本，正在重新启动。
+set "updated=rollback"
+goto serve
+
+:updateError
+echo 更新未能完成。请保留 .gggateway-update 中的备份和 data 文件夹，按使用说明恢复。
+set "result=2"
 
 :finish
 if defined launchLink (

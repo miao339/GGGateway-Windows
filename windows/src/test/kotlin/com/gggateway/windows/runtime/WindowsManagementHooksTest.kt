@@ -287,6 +287,23 @@ class WindowsManagementHooksTest {
         assertFalse(detail.toString().contains("synthetic-secret"))
     }
 
+    @Test fun updateRequiresSameOriginManagementAndCannotSupplyUrls(): Unit = test { f ->
+        val base = "/__ggw/update"
+        val origin = "http://127.0.0.1:" + f.port
+        val empty = buildJsonObject {}
+        assertEquals(401, f.request(base, bearer = false).statusCode())
+        assertNotEquals(200, f.request(base).statusCode())
+        assertEquals(403, f.request("$base/check", empty, management = true).statusCode())
+        assertEquals(403, f.request("$base/check", empty, origin = "https://example.com", management = true).statusCode())
+        assertEquals(400, f.request("$base/install", buildJsonObject { put("url", "https://example.com") },
+            origin = origin, management = true).statusCode())
+        val state = f.request("$base/check", empty, origin = origin, management = true)
+        assertEquals(200, state.statusCode())
+        assertEquals(JsonPrimitive(false), Json.parseToJsonElement(state.body()).jsonObject["supported"])
+        assertEquals(409, f.request("$base/install", buildJsonObject { put("version", "v8.8.8") },
+            origin = origin, management = true).statusCode())
+    }
+
     @Test fun decisionsUseOnlyAnExplicitTavernOriginAndNeverBorrowChatCredentials(): Unit = test { fixture ->
         val path = "/v1beta/decisions"
         val origin = "http://localhost:8123"
